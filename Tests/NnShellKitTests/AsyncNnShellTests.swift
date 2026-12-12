@@ -179,10 +179,45 @@ extension AsyncNnShellTests {
     }
 }
 
+// MARK: - Standard Input
+extension AsyncNnShellTests {
+    @Test
+    func `Runs a program with stdin connected to the null device`() async throws {
+        let sut = makeSUT().sut
+        let output = try await cancellingAfterDeadline { try await sut.run("/bin/sh", args: ["-c", nullStdinCheck]) }
+        #expect(output == "null")
+    }
+
+    @Test
+    func `A program reading stdin sees end of input immediately`() async throws {
+        let sut = makeSUT().sut
+        let output = try await cancellingAfterDeadline { try await sut.run("/bin/sh", args: ["-c", "cat; echo done"]) }
+        #expect(output == "done")
+    }
+}
+
 // MARK: - SUT
 private extension AsyncNnShellTests {
     func makeSUT() -> (sut: AsyncNnShell, registry: ProcessGroupRegistry) {
         let registry = ProcessGroupRegistry()
         return (.init(registry: registry), registry)
+    }
+}
+
+// MARK: - Helpers
+private extension AsyncNnShellTests {
+    var nullStdinCheck: String {
+        "[ /dev/stdin -ef /dev/null ] && echo null || echo inherited"
+    }
+
+    /// Cancels the command if it outlives the deadline, so a command stopped by job control fails instead of hanging.
+    func cancellingAfterDeadline(_ operation: @escaping @Sendable () async throws -> String) async throws -> String {
+        let task = Task { try await operation() }
+        let watchdog = Task {
+            try await Task.sleep(for: .seconds(5))
+            task.cancel()
+        }
+        defer { watchdog.cancel() }
+        return try await task.value
     }
 }

@@ -33,6 +33,7 @@ final class ProcessRunner: @unchecked Sendable {
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: program)
         process.arguments = args
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
         process.standardError = pipe
 

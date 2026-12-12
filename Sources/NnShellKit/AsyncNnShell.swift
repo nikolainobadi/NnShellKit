@@ -35,6 +35,11 @@ public struct AsyncNnShell: AsyncShell {
 
     /// Executes a bash command string.
     ///
+    /// The command's stdin is the null device, so any read gets end of input immediately and the
+    /// command never reads from or configures the terminal through stdin. A command that opens
+    /// `/dev/tty` directly can still be suspended by job control: prefer its non-interactive
+    /// options and cancel the task if it stalls.
+    ///
     /// - Parameter command: The bash command string to execute.
     /// - Returns: The trimmed output from the command's stdout and stderr.
     /// - Throws: `ShellError.failed` if the command returns a non-zero exit code,
@@ -45,6 +50,11 @@ public struct AsyncNnShell: AsyncShell {
     }
 
     /// Executes a program with the specified arguments.
+    ///
+    /// The command's stdin is the null device, so any read gets end of input immediately and the
+    /// command never reads from or configures the terminal through stdin. A command that opens
+    /// `/dev/tty` directly can still be suspended by job control: prefer its non-interactive
+    /// options and cancel the task if it stalls.
     ///
     /// - Parameters:
     ///   - program: The absolute path to the program to execute.
