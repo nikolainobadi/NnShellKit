@@ -24,12 +24,12 @@ skills repo — so the API and its documentation change in the same PR. It previ
 
 ### Releasing
 
-The skill is consumed through the `nn-swift-skills` marketplace, pinned to a **tag** rather than
+The skill is consumed as `nn-shell-kit@nn-skills-marketplace`, pinned to a **tag** rather than
 tracking `main`. **Doc changes therefore reach consumers on release, not on merge** — a correction
 merged to `main` is invisible until the next tag. A release is two steps in two repos:
 
 1. Tag this repo (no `v` prefix — matches the `2.2.0` convention) and push the tag.
-2. Update the skill entry's `ref` in `nn-swift-skills/.claude-plugin/marketplace.json` to
+2. Update the `nn-shell-kit` entry's `ref` in the marketplace's `.claude-plugin/marketplace.json` to
    the release tag and merge that change in the marketplace repo. This repo has no workflow
    to automate the bump.
 
@@ -93,7 +93,7 @@ A filter that matches nothing runs 0 tests and still **exits 0**, so a typo read
 Check the reported test count.
 
 ### Test Structure
-Tests use Swift Testing (not XCTest) and follow the `NnTesting:swift-unit-tests` skill conventions:
+Tests use Swift Testing (not XCTest) and follow the `nn-testing:swift-unit-tests` skill conventions:
 - `@Test` on its own line above a backtick-escaped, behavior-driven function name — never the
   `@Test("description")` string form. Raw identifiers need Swift 6.2+, which is why CI runs on `macos-26`.
   Names describe observable behavior and avoid method names (`Shutting down child processes…`, not `terminateAll…`)
@@ -167,7 +167,9 @@ try mock.bash("git status")  // Returns "main branch"
 
 - `bash()` method delegates to `run("/bin/bash", args: ["-c", command])`
 - `runAndPrint(bash:)` method delegates to `runAndPrint("/bin/bash", args: ["-c", command])`
-- Captured runs (`NnShell.run`/`bash` and `AsyncNnShell` via `ProcessRunner`) set stdin to `FileHandle.nullDevice`. Each child is in its own process group, so it is a background job to the terminal: an inherited terminal stdin lets job control (`SIGTTIN`/`SIGTTOU`) suspend it, and `run` hangs because stops never fire the termination handler. Do not remove it. `runAndPrint` deliberately still inherits stdin. The stdin tests check `[ /dev/stdin -ef /dev/null ]` because CI's own stdin may already be the null device; to see them fail, run `script -q /dev/null swift test` (a pty)
+- Captured runs (`NnShell.run`/`bash` and `AsyncNnShell` via `ProcessRunner`) set stdin to `FileHandle.nullDevice`. Each child is in its own process group, so it is a background job to the terminal: an inherited terminal stdin lets job control (`SIGTTIN`/`SIGTTOU`) suspend it, and `run` hangs because stops never fire the termination handler. Do not remove it. `runAndPrint` deliberately still inherits stdin.
+- Commands that open `/dev/tty` directly bypass stdin and can still hang. Prefer non-interactive options and set an `NnShell` timeout or cancel the `AsyncNnShell` task if it stalls.
+- The stdin tests check `[ /dev/stdin -ef /dev/null ]` and immediate EOF. CI may already inherit null stdin, masking a regression. To exercise terminal inheritance, run `script -q /dev/null swift test` (a pty).
 - NnShell supports configurable timeouts to prevent hanging commands (not applicable to `runAndPrint`). A timeout signals the process group when the launched process leads it, otherwise the process itself, with `SIGTERM` and a `SIGKILL` fallback after one second, then throws `ShellError.failed` with code 124
 - Output is read asynchronously to prevent truncation issues
 - `runAndPrint` methods stream output directly to console using `FileHandle.standardOutput` and `FileHandle.standardError`

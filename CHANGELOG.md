@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.2] - 2026-12-12
+
 ### Changed
 - `NnShell.run`/`bash` and `AsyncNnShell` now run commands with stdin connected to the null device instead of inheriting the parent's stdin. Commands that read from or configure the terminal through stdin, such as the `claude` CLI, no longer hang after being suspended by job control. Commands that read input from an inherited, piped stdin now see end of input instead. `runAndPrint` still inherits stdin
 
