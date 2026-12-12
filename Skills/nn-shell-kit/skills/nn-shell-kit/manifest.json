@@ -3,23 +3,93 @@
   "skillName": "nn-shell-kit",
   "packagePath": ".",
   "git": {
-    "sha": "cd8ae6163e24243ab5eff171432da82d1c594f2c",
-    "tag": "2.2.0"
+    "sha": "5a64a1025c22e32e5c39032d1d2e360597a209a8",
+    "tag": "2.5.1"
   },
-  "scannedAt": "2026-08-16T00:00:00Z",
+  "scannedAt": "2026-12-12T00:00:00Z",
   "files": {
-    "Sources/NnShellKit/Shell.swift": "a66e7b338a9fc26abcb67b6a1fe959bbfdf53e8fa6fb23538f0870d35e6a3c4e",
-    "Sources/NnShellKit/NnShell.swift": "d4559a9b0dd84ea0edc8b1ae21ead249af5c0ca57957aced854a05ec35e47ca5",
-    "Sources/NnShellKit/ShellError.swift": "dad360782a240db5ab25924bdffad94d4aa2f97c67c35f12cdf79ae4dbdb9c7d",
-    "Sources/NnShellTesting/MockCommand.swift": "e1b229bdd19e3a1b6299b19e959f4b49370960c6d6e9b5f0e81eb494d61a8ac5",
-    "Sources/NnShellTesting/MockShell.swift": "cbfc67bbe76783c629107d71f8c4a8be6a26ac738d647514cdedd6e8b7413633"
+    "Sources/NnShellKit/AsyncNnShell.swift": "5b9c993da236e89f4cd364ef3b1556c63c81468b8009043366f8e948d537af63",
+    "Sources/NnShellKit/AsyncShell.swift": "5f1353cc613b684a9dd6bd39e5a028590af953ced0c03532cbffdb4abc9cb7c9",
+    "Sources/NnShellKit/ChildProcesses.swift": "b91fab24adc9846a2fa7bcb0f79ab49bbfeeb5223a9cdd32c961cb3907258968",
+    "Sources/NnShellKit/NnShell.swift": "7fc9cba1d460fcc639d5bcc70ec082cde57968143167d41edb5255d05dfab714",
+    "Sources/NnShellKit/ProcessGroupRegistry.swift": "b517eba987156a0762c5d4fd1b80ed032ea1057639a4c94c1cba7a8508469889",
+    "Sources/NnShellKit/ProcessRunner.swift": "a0b871d7f129eb3e924b64a592fa83f19de14234c97733a547f41249824ae8b6",
+    "Sources/NnShellKit/ProcessSignaller.swift": "822ccf87cd2f89ed2710619187c54d40d25d84d5233da9b81ec49cc0a52b869d",
+    "Sources/NnShellKit/Shell.swift": "70f1c0f7c82669159810944527c054049530f6943e1b29b2a8a05b0702f25f2c",
+    "Sources/NnShellKit/ShellError.swift": "51db4341c8bb396b1c7f5e43fac24061dcc35b8ceae52463ecf46eb41dc0e699",
+    "Sources/NnShellTesting/Exports.swift": "15a44101088091b4faf17d72d806ab8470c5a52709c7b52ce57c910a147421fe",
+    "Sources/NnShellTesting/MockAsyncShell.swift": "125208cc33d33a84d9523fa70e9c317ce50f90ea687e947542806616d3e88c25",
+    "Sources/NnShellTesting/MockCommand.swift": "33b9194e2b01a5fc59fecfa5a2d367b78d9de2d63f7029147cd68832137619c5",
+    "Sources/NnShellTesting/MockShell.swift": "e505ce62cbc7d367e1e94ab4587b4627c748734910219c1aaeae4eb6c6a7bd64"
   },
   "types": {
-    "Shell":       { "file": "Sources/NnShellKit/Shell.swift",          "doc": "ApiReference.md",     "anchor": "Shell",       "conforms": [] },
-    "NnShell":     { "file": "Sources/NnShellKit/NnShell.swift",        "doc": "ApiReference.md",     "anchor": "NnShell",     "conforms": ["Shell"] },
-    "ShellError":  { "file": "Sources/NnShellKit/ShellError.swift",     "doc": "ApiReference.md",     "anchor": "ShellError",  "conforms": [] },
-    "MockShell":   { "file": "Sources/NnShellTesting/MockShell.swift",  "doc": "TestingReference.md", "anchor": "MockShell",   "conforms": ["Shell"] },
-    "MockCommand": { "file": "Sources/NnShellTesting/MockCommand.swift", "doc": "TestingReference.md", "anchor": "MockCommand", "conforms": [] },
-    "MockResult":  { "file": "Sources/NnShellTesting/MockCommand.swift", "doc": "TestingReference.md", "anchor": "MockResult",  "conforms": [] }
+    "Shell": {
+      "file": "Sources/NnShellKit/Shell.swift",
+      "doc": "ApiReference.md",
+      "anchor": "Shell",
+      "conforms": []
+    },
+    "NnShell": {
+      "file": "Sources/NnShellKit/NnShell.swift",
+      "doc": "ApiReference.md",
+      "anchor": "NnShell",
+      "conforms": [
+        "Shell"
+      ]
+    },
+    "AsyncShell": {
+      "file": "Sources/NnShellKit/AsyncShell.swift",
+      "doc": "ApiReference.md",
+      "anchor": "AsyncShell",
+      "conforms": []
+    },
+    "AsyncNnShell": {
+      "file": "Sources/NnShellKit/AsyncNnShell.swift",
+      "doc": "ApiReference.md",
+      "anchor": "AsyncNnShell",
+      "conforms": [
+        "AsyncShell"
+      ]
+    },
+    "ChildProcesses": {
+      "file": "Sources/NnShellKit/ChildProcesses.swift",
+      "doc": "ApiReference.md",
+      "anchor": "ChildProcesses",
+      "conforms": []
+    },
+    "ShellError": {
+      "file": "Sources/NnShellKit/ShellError.swift",
+      "doc": "ApiReference.md",
+      "anchor": "ShellError",
+      "conforms": []
+    },
+    "MockShell": {
+      "file": "Sources/NnShellTesting/MockShell.swift",
+      "doc": "TestingReference.md",
+      "anchor": "MockShell",
+      "conforms": [
+        "Shell"
+      ]
+    },
+    "MockAsyncShell": {
+      "file": "Sources/NnShellTesting/MockAsyncShell.swift",
+      "doc": "TestingReference.md",
+      "anchor": "MockAsyncShell",
+      "conforms": [
+        "AsyncShell"
+      ]
+    },
+    "MockCommand": {
+      "file": "Sources/NnShellTesting/MockCommand.swift",
+      "doc": "TestingReference.md",
+      "anchor": "MockCommand",
+      "conforms": []
+    },
+    "MockResult": {
+      "file": "Sources/NnShellTesting/MockCommand.swift",
+      "doc": "TestingReference.md",
+      "anchor": "MockResult",
+      "conforms": []
+    }
   }
 }

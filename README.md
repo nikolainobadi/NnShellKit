@@ -20,6 +20,7 @@ This package is built to be simple, reliable, and easy to test.
   - [Direct Program Execution](#direct-program-execution)
   - [Streaming Output](#streaming-output)
   - [Timeouts](#timeouts)
+  - [Standard Input](#standard-input)
 - [Using AsyncNnShell](#using-asyncnnshell)
 - [Stopping Child Processes at Shutdown](#stopping-child-processes-at-shutdown)
 - [Using MockShell](#using-mockshell)
@@ -127,6 +128,15 @@ try shell.bash("sleep 30")
 ```
 
 On timeout, the command's process group receives `SIGTERM`, followed by `SIGKILL` after a one-second grace period if needed. The error includes partial output.
+
+### Standard Input
+
+`run`, `bash`, and the `AsyncNnShell` methods connect the command's stdin to the null device, so a read gets end of input immediately. Each command runs in its own process group, which makes it a background job to the terminal, and a background job that touches the terminal is suspended. A null stdin keeps terminal-aware tools, such as the `claude` CLI, from stopping and hanging the call.
+
+Two cases can still hang:
+
+- A command that opens `/dev/tty` directly, such as an ssh password prompt or a git credential prompt. Use the tool's non-interactive options (for example `GIT_TERMINAL_PROMPT=0` or `ssh -o BatchMode=yes`) and set a timeout.
+- `runAndPrint`, which inherits stdin and writes to the terminal. Run terminal-aware tools through `run` or `bash` instead.
 
 ## Using AsyncNnShell
 

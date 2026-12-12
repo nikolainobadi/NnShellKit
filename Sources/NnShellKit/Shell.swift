@@ -12,6 +12,11 @@ public protocol Shell: Sendable {
     /// This method runs the command through `/bin/bash -c`, enabling the use of
     /// bash features like pipes, redirects, environment variables, and command chaining.
     ///
+    /// The command's stdin is the null device, so any read gets end of input immediately and the
+    /// command never reads from or configures the terminal through stdin. A command that opens
+    /// `/dev/tty` directly can still be suspended by job control: prefer its non-interactive
+    /// options and set a timeout.
+    ///
     /// - Parameter command: The bash command string to execute.
     /// - Returns: The trimmed output from the command's stdout and stderr.
     /// - Throws: `ShellError.failed` if the command returns a non-zero exit code.
@@ -19,6 +24,11 @@ public protocol Shell: Sendable {
     func bash(_ command: String) throws -> String
     
     /// Executes a program with the specified arguments.
+    ///
+    /// The command's stdin is the null device, so any read gets end of input immediately and the
+    /// command never reads from or configures the terminal through stdin. A command that opens
+    /// `/dev/tty` directly can still be suspended by job control: prefer its non-interactive
+    /// options and set a timeout.
     ///
     /// - Parameters:
     ///   - program: The absolute path to the program to execute.
@@ -41,6 +51,11 @@ public protocol Shell: Sendable {
     /// - Throws: `ShellError.failed` if the command returns a non-zero exit code.
     ///
     /// - Note: This method waits indefinitely for the command to complete and does not support timeouts.
+    ///
+    /// - Important: The command inherits this process's stdin and runs in its own process group,
+    ///   so a command that reads from or configures the terminal is suspended by job control and
+    ///   never returns. Run terminal-aware tools, such as the `claude` CLI, through `run(_:args:)`
+    ///   or `bash(_:)` instead.
     func runAndPrint(_ program: String, args: [String]) throws
 
     /// Executes a bash command string, streaming output directly to stdout/stderr.
@@ -53,5 +68,10 @@ public protocol Shell: Sendable {
     /// - Throws: `ShellError.failed` if the command returns a non-zero exit code.
     ///
     /// - Note: This method waits indefinitely for the command to complete and does not support timeouts.
+    ///
+    /// - Important: The command inherits this process's stdin and runs in its own process group,
+    ///   so a command that reads from or configures the terminal is suspended by job control and
+    ///   never returns. Run terminal-aware tools, such as the `claude` CLI, through `run(_:args:)`
+    ///   or `bash(_:)` instead.
     func runAndPrint(bash command: String) throws
 }

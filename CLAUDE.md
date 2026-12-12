@@ -167,6 +167,7 @@ try mock.bash("git status")  // Returns "main branch"
 
 - `bash()` method delegates to `run("/bin/bash", args: ["-c", command])`
 - `runAndPrint(bash:)` method delegates to `runAndPrint("/bin/bash", args: ["-c", command])`
+- Captured runs (`NnShell.run`/`bash` and `AsyncNnShell` via `ProcessRunner`) set stdin to `FileHandle.nullDevice`. Each child is in its own process group, so it is a background job to the terminal: an inherited terminal stdin lets job control (`SIGTTIN`/`SIGTTOU`) suspend it, and `run` hangs because stops never fire the termination handler. Do not remove it. `runAndPrint` deliberately still inherits stdin. The stdin tests check `[ /dev/stdin -ef /dev/null ]` because CI's own stdin may already be the null device; to see them fail, run `script -q /dev/null swift test` (a pty)
 - NnShell supports configurable timeouts to prevent hanging commands (not applicable to `runAndPrint`). A timeout signals the process group when the launched process leads it, otherwise the process itself, with `SIGTERM` and a `SIGKILL` fallback after one second, then throws `ShellError.failed` with code 124
 - Output is read asynchronously to prevent truncation issues
 - `runAndPrint` methods stream output directly to console using `FileHandle.standardOutput` and `FileHandle.standardError`

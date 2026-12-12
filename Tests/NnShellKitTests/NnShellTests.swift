@@ -317,10 +317,41 @@ extension NnShellTests {
     }
 }
 
+// MARK: - Standard Input
+extension NnShellTests {
+    @Test
+    func `Runs a program with stdin connected to the null device`() throws {
+        let sut = makeSUT(timeout: 5).sut
+        let output = try sut.run("/bin/sh", args: ["-c", nullStdinCheck])
+        #expect(output == "null")
+    }
+
+    @Test
+    func `A program reading stdin sees end of input immediately`() throws {
+        let sut = makeSUT(timeout: 5).sut
+        let output = try sut.run("/bin/sh", args: ["-c", "cat; echo done"])
+        #expect(output == "done")
+    }
+
+    @Test
+    func `Runs a bash command with stdin connected to the null device`() throws {
+        let sut = makeSUT(timeout: 5).sut
+        let output = try sut.bash(nullStdinCheck)
+        #expect(output == "null")
+    }
+}
+
 // MARK: - SUT
 private extension NnShellTests {
     func makeSUT(timeout: TimeInterval?) -> (sut: NnShell, registry: ProcessGroupRegistry) {
         let registry = ProcessGroupRegistry()
         return (.init(timeout: timeout, registry: registry), registry)
+    }
+}
+
+// MARK: - Helpers
+private extension NnShellTests {
+    var nullStdinCheck: String {
+        "[ /dev/stdin -ef /dev/null ] && echo null || echo inherited"
     }
 }

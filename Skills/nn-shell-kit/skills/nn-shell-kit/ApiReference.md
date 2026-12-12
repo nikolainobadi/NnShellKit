@@ -111,6 +111,13 @@ try timedShell.runAndPrint(bash: "swift test")
 - Descendants that leave the process group can survive the timeout. The grace period and remaining-output wait can extend the call beyond the configured timeout.
 - Timeout output may be partial (only data read before the kill sequence)
 
+### Standard Input
+
+- `run()` and `bash()` connect the command's stdin to the null device, so any read gets end of input immediately. Captured runs never receive input.
+- Each command runs in its own process group, so it is a background job to the terminal. A null stdin keeps commands that read from or configure the terminal through stdin, such as the `claude` CLI, from being suspended by `SIGTTIN`/`SIGTTOU`.
+- A command that opens `/dev/tty` directly (ssh or git credential prompts) can still be suspended. Use its non-interactive options and set a timeout.
+- `runAndPrint` variants inherit stdin and write to the terminal, so terminal-aware tools can be suspended and never return. Use `run()`/`bash()` for them.
+
 ### Error Behavior
 
 | Scenario | Error Type | Details |
@@ -163,6 +170,7 @@ func currentBranch(using shell: any AsyncShell) async throws -> String {
 - Captures stdout and stderr together, trimming whitespace and newlines on success.
 - Non-zero exit or abnormal termination throws `ShellError.failed` with the program path, termination status, and raw, untrimmed output.
 - Launch errors propagate directly from Foundation rather than being wrapped in `ShellError`.
+- Stdin is the null device, as with `NnShell.run()`/`bash()`. A command that opens `/dev/tty` directly can still be suspended; cancel the task if it stalls.
 - Cancellation throws `CancellationError`, without a captured-output payload. Handle it separately from command failure.
 - Once `ChildProcesses.terminateAll(gracePeriod:)` begins, new launches throw `CancellationError`, even from a task that has not been cancelled.
 
@@ -246,6 +254,7 @@ do {
 - **Depend on `Shell`, not `NnShell`** — Accept the `Shell` protocol in your types for testability. Instantiate `NnShell` only at the composition root.
 - **Use `bash()` for shell features, `run()` for direct execution** — `bash()` supports pipes, redirects, and globbing. `run()` avoids shell interpretation overhead and injection risks.
 - **Set timeouts for untrusted commands** — `NnShell(timeout: 30)` prevents hanging. Only `run()`/`bash()` respect the timeout; `runAndPrint` waits indefinitely.
+- **Captured runs get no input** — `run()`/`bash()` on both shells use a null stdin. Run terminal-aware tools such as the `claude` CLI through them, not `runAndPrint`.
 - **Stdout and stderr are merged** — Both `run()` and `bash()` combine stdout and stderr into a single output string. You cannot distinguish between them.
 - **Output is auto-trimmed on success** — Trailing newlines and whitespace are stripped from successful output. Error payloads carry raw, untrimmed output.
 - **Handle both `NSError` and `ShellError`** — Missing executables throw `NSError` from `run()`/`bash()` but `ShellError` from `runAndPrint()`. Catch broadly or handle both.

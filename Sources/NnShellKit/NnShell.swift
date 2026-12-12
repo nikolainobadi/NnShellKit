@@ -41,6 +41,11 @@ public struct NnShell: Shell {
     /// This method runs the command through `/bin/bash -c`, enabling the use of
     /// bash features like pipes, redirects, environment variables, and command chaining.
     ///
+    /// The command's stdin is the null device, so any read gets end of input immediately and the
+    /// command never reads from or configures the terminal through stdin. A command that opens
+    /// `/dev/tty` directly can still be suspended by job control: prefer its non-interactive
+    /// options and set a timeout.
+    ///
     /// - Parameter command: The bash command string to execute.
     /// - Returns: The trimmed output from the command's stdout and stderr.
     /// - Throws: `ShellError.failed` if the command returns a non-zero exit code.
@@ -54,6 +59,11 @@ public struct NnShell: Shell {
     /// This method directly executes a program using its absolute path and arguments.
     /// It does not use a shell interpreter, so shell features like pipes, redirects,
     /// and environment variable expansion are not available.
+    ///
+    /// The command's stdin is the null device, so any read gets end of input immediately and the
+    /// command never reads from or configures the terminal through stdin. A command that opens
+    /// `/dev/tty` directly can still be suspended by job control: prefer its non-interactive
+    /// options and set a timeout.
     ///
     /// - Parameters:
     ///   - program: The absolute path to the program to execute.
@@ -105,6 +115,7 @@ public struct NnShell: Shell {
         p.arguments = args
 
         let pipe = Pipe()
+        p.standardInput = FileHandle.nullDevice
         p.standardOutput = pipe
         p.standardError = pipe
 
