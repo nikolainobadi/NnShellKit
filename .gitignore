@@ -24,3 +24,6 @@ node_modules/
 serviceKey/
 otherFiles/
 .nnex/pending/
+
+# Step plan handoff
+.agent-steps/
