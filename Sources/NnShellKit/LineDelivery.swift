@@ -32,6 +32,10 @@ final class LineDelivery {
             unfinishedLine.append(remainder)
         }
     }
+
+    func finish() {
+        onLine("stub")
+    }
 }
 
 // MARK: - Private Methods
