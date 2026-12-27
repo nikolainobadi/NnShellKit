@@ -3,19 +3,20 @@
   "skillName": "nn-shell-kit",
   "packagePath": ".",
   "git": {
-    "sha": "5a64a1025c22e32e5c39032d1d2e360597a209a8",
-    "tag": "2.5.1"
+    "sha": "4a6acbe41f46d8777cf122a3e011513156d8e028",
+    "tag": "2.5.2"
   },
-  "scannedAt": "2026-12-12T00:00:00Z",
+  "scannedAt": "2026-12-27T00:00:00Z",
   "files": {
-    "Sources/NnShellKit/AsyncNnShell.swift": "5b9c993da236e89f4cd364ef3b1556c63c81468b8009043366f8e948d537af63",
-    "Sources/NnShellKit/AsyncShell.swift": "5f1353cc613b684a9dd6bd39e5a028590af953ced0c03532cbffdb4abc9cb7c9",
+    "Sources/NnShellKit/AsyncNnShell.swift": "7266ebff87832e5d0d3ce3113a0dd39037edb2782e768a0b7c54db8f07210424",
+    "Sources/NnShellKit/AsyncShell.swift": "2efb7a954c7a6883ca68ebb549054627e5bf00d7baaf7b8ce8d2f6c43463f912",
     "Sources/NnShellKit/ChildProcesses.swift": "b91fab24adc9846a2fa7bcb0f79ab49bbfeeb5223a9cdd32c961cb3907258968",
-    "Sources/NnShellKit/NnShell.swift": "7fc9cba1d460fcc639d5bcc70ec082cde57968143167d41edb5255d05dfab714",
+    "Sources/NnShellKit/LineDelivery.swift": "0092a342f312baff97056f5d691ce3433ffdcf564733fa060660c0238cd20e54",
+    "Sources/NnShellKit/NnShell.swift": "226b6a9082223ad246fca78a7d4ded844071bf3a2274db7c690da8b5ef9c94bf",
     "Sources/NnShellKit/ProcessGroupRegistry.swift": "b517eba987156a0762c5d4fd1b80ed032ea1057639a4c94c1cba7a8508469889",
-    "Sources/NnShellKit/ProcessRunner.swift": "a0b871d7f129eb3e924b64a592fa83f19de14234c97733a547f41249824ae8b6",
+    "Sources/NnShellKit/ProcessRunner.swift": "4b6bed3f5dd4bbc5bdc7d0440f2704d07c216fca5f53ff00a349f47bdf5774d5",
     "Sources/NnShellKit/ProcessSignaller.swift": "822ccf87cd2f89ed2710619187c54d40d25d84d5233da9b81ec49cc0a52b869d",
-    "Sources/NnShellKit/Shell.swift": "70f1c0f7c82669159810944527c054049530f6943e1b29b2a8a05b0702f25f2c",
+    "Sources/NnShellKit/Shell.swift": "a3603d15a55b4c53d432f4759a5b300589d42c260051480ff2035e8494701da7",
     "Sources/NnShellKit/ShellError.swift": "51db4341c8bb396b1c7f5e43fac24061dcc35b8ceae52463ecf46eb41dc0e699",
     "Sources/NnShellTesting/Exports.swift": "15a44101088091b4faf17d72d806ab8470c5a52709c7b52ce57c910a147421fe",
     "Sources/NnShellTesting/MockAsyncShell.swift": "125208cc33d33a84d9523fa70e9c317ce50f90ea687e947542806616d3e88c25",
