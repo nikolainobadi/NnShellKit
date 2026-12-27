@@ -56,6 +56,31 @@ struct LineDeliveryTests {
     }
 }
 
+// MARK: - Windows Line Endings
+extension LineDeliveryTests {
+    @Test
+    func `Removes a carriage return before the newline`() {
+        let (sut, recorder) = makeSUT()
+        let lines = ["first", "", "second"]
+
+        sut.receive(makeChunk(lines: lines, ending: "\r\n"))
+
+        #expect(recorder.lines == lines)
+    }
+
+    @Test
+    func `Removes a line ending split across two chunks`() {
+        let (sut, recorder) = makeSUT()
+        let line = "first"
+        let chunk = makeChunk(lines: [line], ending: "\r\n")
+
+        sut.receive(chunk.dropLast())
+        sut.receive(chunk.suffix(1))
+
+        #expect(recorder.lines == [line])
+    }
+}
+
 // MARK: - Helpers
 private extension LineDeliveryTests {
     func makeChunk(_ text: String) -> Data {
