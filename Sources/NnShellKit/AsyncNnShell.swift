@@ -67,3 +67,15 @@ public struct AsyncNnShell: AsyncShell {
         try await ProcessRunner(program: program, args: args, registry: registry).run()
     }
 }
+
+public extension AsyncNnShell {
+    @discardableResult
+    func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) async throws -> String {
+        throw ShellError.failed(program: "/bin/bash", code: -1, output: "")
+    }
+
+    @discardableResult
+    func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) async throws -> String {
+        throw ShellError.failed(program: program, code: -1, output: "")
+    }
+}
