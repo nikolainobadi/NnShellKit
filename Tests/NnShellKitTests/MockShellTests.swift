@@ -549,6 +549,27 @@ extension MockShellTests {
 
         #expect(recorder.lines == [command])
     }
+
+    @Test
+    func `A mapped error delivers its output line by line before it is thrown`() {
+        let command = "swift build"
+        let lines = ["compiling", "error: failed"]
+        let errorOutput = lines.joined(separator: "\n")
+        let error = ShellError.failed(program: "/bin/bash", code: 3, output: errorOutput)
+        let sut = makeSUT(results: .byCommand([MockCommand(command: command, error: error)]))
+        let recorder = LineRecorder()
+
+        do {
+            try sut.bash(command) { recorder.record($0) }
+            Issue.record("Expected command to throw")
+        } catch let ShellError.failed(_, code, output) {
+            #expect(code == 3)
+            #expect(output == errorOutput)
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(recorder.lines == lines)
+    }
 }
 
 // MARK: - Concurrency
