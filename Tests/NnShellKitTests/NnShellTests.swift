@@ -401,6 +401,42 @@ extension NnShellTests {
         let grandchildID = try ProcessProbe.waitForProcessID(in: pidFile)
         #expect(ProcessProbe.waitUntilDead(grandchildID))
     }
+
+    @Test
+    func `A timeout delivers the unfinished line when an escaped process keeps the output pipe open`() throws {
+        let sut = makeSUT(timeout: 1).sut
+        let recorder = LineRecorder()
+        let pidFile = ProcessProbe.makeTemporaryFilePath()
+        let line = "unfinished"
+        let command = ProcessProbe.makeEscapedCommand(pidFile: pidFile, script: "print \"\(line)\"; sleep 8")
+
+        #expect(throws: ShellError.self) {
+            try sut.bash(command) { recorder.record($0) }
+        }
+        let linesAtThrow = recorder.lines
+        kill(try ProcessProbe.waitForProcessID(in: pidFile), SIGKILL)
+
+        #expect(linesAtThrow == [line])
+    }
+
+    @Test
+    func `No line is delivered after a timeout throws even when an escaped process keeps writing`() throws {
+        let sut = makeSUT(timeout: 1).sut
+        let recorder = LineRecorder()
+        let pidFile = ProcessProbe.makeTemporaryFilePath()
+        let script = "for (1..50) { print \"line $_\\n\"; select(undef, undef, undef, 0.1) }"
+        let command = ProcessProbe.makeEscapedCommand(pidFile: pidFile, script: script)
+
+        #expect(throws: ShellError.self) {
+            try sut.bash(command) { recorder.record($0) }
+        }
+        let linesAtThrow = recorder.lines
+        let escapedID = try ProcessProbe.waitForProcessID(in: pidFile)
+
+        #expect(ProcessProbe.waitUntilDead(escapedID))
+        #expect(!linesAtThrow.isEmpty)
+        #expect(recorder.lines == linesAtThrow)
+    }
 }
 
 // MARK: - Standard Input

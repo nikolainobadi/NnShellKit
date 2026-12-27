@@ -70,6 +70,14 @@ enum ProcessProbe {
         return false
     }
 
+    /// A bash command that runs a Perl `script` in a process that leaves the command's process group.
+    ///
+    /// The process writes its pid into `pidFile`, holds the output pipe open, and doesn't buffer its
+    /// output. Stopping the command doesn't stop it, so the script must exit by itself or be killed.
+    static func makeEscapedCommand(pidFile: String, script: String) -> String {
+        return "perl -e 'use POSIX; setsid(); $| = 1; open(F, \">\(pidFile)\"); print F $$; close(F); \(script)' & wait"
+    }
+
     /// A process that runs `command` through bash, configured but not launched.
     static func makeBashProcess(_ command: String) -> Process {
         let process = Process()
