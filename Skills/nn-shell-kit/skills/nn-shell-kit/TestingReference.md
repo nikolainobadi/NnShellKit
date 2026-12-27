@@ -65,7 +65,7 @@ try mock.runAndPrint(bash: "echo hi")           // records: "/bin/bash -c echo h
 `bash(_:onLine:)` and `run(_:args:onLine:)` come from the default implementations in `Shell`:
 
 - The command is recorded once, in the same format as without `onLine`, and consumes one result.
-- The result's lines are delivered one after another before the call returns. The mock doesn't simulate output arriving over time.
+- The result's lines are delivered one after another before the call returns. Use the mock to verify how your code handles those lines. Exercise `NnShell` or `AsyncNnShell` with a real process to verify that callbacks run while the command is still running.
 - An empty result delivers no lines.
 - A `ShellError.failed` result delivers the lines of its `output`, then throws.
 - The callback runs after the mock's lock is released, so it can read the mock, such as `executedCommands`.

@@ -1,0 +1,13 @@
+{
+  "author" : {
+    "name" : "Nikolai Nobadi"
+  },
+  "description" : "NnShellKit Swift API reference for shell command execution from Swift with protocol-based design, timeout support, and MockShell testing utilities.",
+  "interface" : {
+    "category" : "Productivity",
+    "displayName" : "nn-shell-kit"
+  },
+  "name" : "nn-shell-kit",
+  "skills" : "./skills/",
+  "version" : "2.6.0"
+}

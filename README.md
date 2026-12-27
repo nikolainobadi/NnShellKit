@@ -52,7 +52,7 @@ Requires Swift 5.9 or later and macOS 13 or later.
 
 Add the package
 ```swift
-.package(url: "https://github.com/nikolainobadi/NnShellKit.git", from: "2.5.2")
+.package(url: "https://github.com/nikolainobadi/NnShellKit.git", from: "2.6.0")
 ```
 
 Add NnShellKit as a target dependency
@@ -127,7 +127,7 @@ try shell.runAndPrint(bash: "git clone https://github.com/user/repo.git")
 
 ### Receiving Output Line by Line
 
-Pass `onLine` to `bash` or `run` to receive each line while the command is still running. The call still returns the full output and throws the same errors.
+Pass `onLine` to `bash` or `run` to receive each line as it arrives. The call still returns the combined, trimmed output on success and throws the same errors.
 
 ```swift
 let output = try shell.bash("swift build", onLine: { line in
@@ -135,12 +135,12 @@ let output = try shell.bash("swift build", onLine: { line in
 })
 ```
 
-- Lines from stdout and stderr arrive in output order, one at a time, on a background thread. Commands running in parallel deliver independently, so a callback they share must be thread-safe.
+- Lines from stdout and stderr arrive in output order, one at a time. The callback is `@Sendable` and can run on a background thread. Commands running in parallel deliver independently, so a callback they share must be thread-safe.
 - The line ending is removed and nothing else is trimmed. Blank lines are kept, and an unfinished last line is delivered too, including at a timeout or cancellation.
 - No callback runs after the call returns or throws. The call waits for a callback that is still running, even past a timeout or cancellation, and a slow callback also slows reading.
 - Some programs hold back their output when it goes to a pipe, so their lines arrive late. Use the program's own line-buffered option when it has one, such as `grep --line-buffered`.
 
-`AsyncNnShell` has the same two methods. Your own `Shell` and `AsyncShell` types get default versions, which deliver the lines only after the command ends.
+`AsyncNnShell` has the same two methods. The default implementations for `Shell` and `AsyncShell` conformers deliver lines from the returned output or from `ShellError.failed` after the command ends. Conformers can implement these methods to deliver lines live.
 
 ### Timeouts
 

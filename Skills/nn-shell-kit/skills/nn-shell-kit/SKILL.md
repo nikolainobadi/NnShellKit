@@ -34,7 +34,7 @@ Lightweight Swift package for executing shell commands with proper error handlin
 - **ShellError** — Error enum with `.failed(program:code:output:)` case
 - `bash()` delegates to `run("/bin/bash", args: ["-c", command])` — use for pipes, redirects, env vars
 - `run()` executes programs directly — use for discrete arguments without shell interpretation
-- `bash(_:onLine:)` and `run(_:args:onLine:)` — on both protocols; pass each line of output to a callback and still return the captured output. `NnShell` and `AsyncNnShell` deliver lines as they arrive; types using the default implementations, including both mocks, deliver them after the command ends
+- `bash(_:onLine:)` and `run(_:args:onLine:)` — available on both protocols in 2.6.0. They pass lines to an `@Sendable` callback and still capture the full output. `NnShell` and `AsyncNnShell` deliver lines as they arrive. The default implementations, used by both mocks, replay captured results or error output after command execution
 
 ### Testing
 - Import `NnShellTesting` for test helpers and the public `NnShellKit` API it re-exports; a separate `import NnShellKit` is optional in test files.

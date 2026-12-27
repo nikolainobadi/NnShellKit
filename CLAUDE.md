@@ -57,12 +57,12 @@ The synchronous abstraction requires `Sendable` conformance and defines six meth
 The async abstraction also requires `Sendable` conformance and defines `bash(_:)`, `run(_:args:)` and their `onLine` versions as `async throws` methods returning captured output. It has no `runAndPrint` methods or timeout parameter.
 
 ### Line Delivery
-`onLine` receives each line of combined stdout and stderr, and the call still returns the full output. The internal `LineDelivery` does the splitting for both shells and for the default implementations:
-- `NnShell` and `AsyncNnShell` deliver lines as they arrive, on a background thread, one at a time for each command. Parallel commands deliver independently
+`onLine` is an `@escaping @Sendable (String) -> Void` callback for lines of combined stdout and stderr. On success, the production shells return the same trimmed output as the overloads without a callback. The internal `LineDelivery` does the splitting for both shells and for the default implementations:
+- `NnShell` and `AsyncNnShell` deliver complete lines as they arrive on a background reader queue, one at a time for each command. Parallel commands deliver independently, so a shared callback must be thread-safe
 - The line ending (`\n` or `\r\n`) is removed and nothing else is trimmed. Blank lines are kept, and an unfinished last line is delivered, including at a timeout or cancellation
 - No callback runs after the call returns or throws. `LineDelivery` holds its lock while calling `onLine`, so finishing waits for a running callback, even past a timeout or cancellation. A slow callback also slows reading
 - `ProcessRunner` never calls `onLine` while holding its `state` lock, because `cancel()` needs that lock
-- The default implementations in the protocol extensions replay the output, or a `ShellError.failed`'s output, after the command ends. Both mocks use them. The methods must stay protocol requirements: as extension-only methods, a call through `any Shell` would skip `NnShell`'s live version
+- The default implementations in the protocol extensions replay the returned output, or a `ShellError.failed`'s output before rethrowing, after the command ends. Both mocks use them. The methods must stay protocol requirements so calls through `any Shell` and `any AsyncShell` dispatch to the live implementations
 - Some programs hold back their output when it goes to a pipe, so their lines arrive late. The package doesn't force them to flush
 
 ### Implementation Types
@@ -212,3 +212,4 @@ try mock.bash("git status")  // Returns "main branch"
 - GitHub Actions workflow (`ci.yml`) runs `swift build` and `swift test` on pull requests to `main`
 - Runs on `macos-26` with the image's default Xcode — no Xcode or Swift version pin, so Swift 6.2+
   is available for raw-identifier test names
+- `.nnci/nnci.json` configures the `NnShellKit-Package` scheme for NNCI on `My Mac` (macOS `arm64`)

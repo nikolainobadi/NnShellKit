@@ -47,7 +47,7 @@ func deploy(using shell: Shell) throws {
 | Implementation | Key Difference |
 |---------------|----------------|
 | `NnShell` | Production — executes real processes via Foundation, supports timeout, delivers lines as they arrive |
-| `MockShell` | Testing — records commands, returns preconfigured results, delivers their lines all at once |
+| `MockShell` | Testing — records commands, returns preconfigured results, and replays their lines one at a time |
 
 ### Method Selection Guide
 
@@ -71,7 +71,7 @@ func deploy(using shell: Shell) throws {
 
 ## Line Delivery
 
-`bash(_:onLine:)` and `run(_:args:onLine:)` pass each line of a command's output to a callback and still return the full trimmed output. Both `Shell` and `AsyncShell` require them. Use them to show progress, or to react to output, while a command runs.
+`bash(_:onLine:)` and `run(_:args:onLine:)` are available in NnShellKit 2.6.0 on both `Shell` and `AsyncShell`. Use them with `NnShell` or `AsyncNnShell` to show progress or react to output while a command runs. Both implementations still accumulate the combined output in memory and return it trimmed on success, even if the caller discards the result.
 
 ```swift
 let output = try shell.bash("swift build", onLine: { line in
@@ -87,11 +87,11 @@ let asyncOutput = try await asyncShell.run("/usr/bin/git", args: ["fetch", "--ve
 
 - Lines from stdout and stderr together, in output order, one at a time for each command.
 - Each line without its line ending (`\n` or `\r\n`). Nothing else is trimmed, and blank lines are kept.
-- An unfinished last line, including at a timeout or cancellation. Empty output makes no calls.
+- An unfinished last line if one is buffered when delivery ends. On timeout or cancellation, the callback may receive only part of the command's output. Empty output makes no calls.
 
 ### Threads and Timing
 
-- `NnShell` and `AsyncNnShell` call `onLine` on a background thread. Commands running in parallel deliver independently, so a callback they share must be thread-safe.
+- `NnShell` and `AsyncNnShell` call `onLine` on a background thread. The callback is `@Sendable`. Synchronize access to shared mutable state, and hop to the main actor for UI updates. Commands running in parallel deliver independently.
 - No callback runs after the call returns or throws. To keep that promise, the call waits for a callback that is still running, even past a timeout or cancellation.
 - A slow callback also slows reading of the command's output.
 - Some programs hold back their output when it goes to a pipe, so their lines arrive late, often all at once when the program exits. NnShellKit doesn't force them to flush. Use the program's own unbuffered or line-buffered option when it has one, such as `grep --line-buffered` or `python3 -u`.
@@ -102,7 +102,7 @@ The returned output, errors, null-device stdin, timeout, cancellation and shutdo
 
 Protocol extensions implement both methods, so existing `Shell` and `AsyncShell` conformers compile unchanged. A default calls the method without `onLine` and delivers the lines only after the command ends:
 
-- On success, it delivers the lines of the returned output, then returns it.
+- On success, it delivers the lines of the returned string, then returns it. Any trimming performed by the conformer's capturing method also affects the replayed lines.
 - On `ShellError.failed`, it delivers the lines of the error's output, then rethrows the error.
 - Any other error, such as `CancellationError`, is rethrown with no lines delivered.
 
@@ -157,7 +157,7 @@ try timedShell.runAndPrint(bash: "swift test")
 - On timeout: sends SIGTERM to the command’s process group when the command leads it, otherwise to the command itself. After a one-second grace period, sends SIGKILL to anything still alive in that target, then throws `ShellError.failed` with exit code `124`.
 - Descendants that leave the process group can survive the timeout. The grace period and remaining-output wait can extend the call beyond the configured timeout.
 - Timeout output may be partial (only data read before the kill sequence)
-- With `onLine`, a timeout delivers an unfinished last line before throwing, and waits for a callback that is still running
+- With `onLine`, a timeout delivers any buffered unfinished line before throwing and waits for a callback that is still running
 
 ### Standard Input
 
@@ -231,7 +231,7 @@ Cancel the task awaiting the command. A task already cancelled before launch doe
 
 Descendants that leave the process group can survive cancellation. Cancellation bounds the wait for remaining output, so an escaped descendant holding the output pipe open does not indefinitely delay the cancellation error. Do not treat the error as proof that every descendant has exited.
 
-With `onLine`, a cancelled command delivers an unfinished last line before throwing, and the call waits for a callback that is still running.
+With `onLine`, a cancelled command delivers any buffered unfinished line before throwing and waits for a callback that is still running.
 <!-- /type:AsyncNnShell -->
 
 ---
