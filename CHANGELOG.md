@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `bash(_:onLine:)` and `run(_:args:onLine:)` on `Shell` and `AsyncShell` pass each line of a command's output to a callback and still return the full output. `NnShell` and `AsyncNnShell` deliver lines as they arrive, on a background thread, and never after the call returns or throws. The call waits for a callback that is still running, even past a timeout or cancellation
+- Default implementations of both methods, so existing `Shell` and `AsyncShell` types compile unchanged. They deliver the lines only after the command ends, and `MockShell` and `MockAsyncShell` use them
+
 ## [2.5.2] - 2026-12-12
 
 ### Changed
