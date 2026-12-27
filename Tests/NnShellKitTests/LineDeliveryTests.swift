@@ -81,6 +81,45 @@ extension LineDeliveryTests {
     }
 }
 
+// MARK: - Finishing
+extension LineDeliveryTests {
+    @Test
+    func `Finishing delivers an unfinished last line`() {
+        let (sut, recorder) = makeSUT()
+        let completeLine = "first"
+        let unfinishedLine = "unfinished"
+        sut.receive(makeChunk(lines: [completeLine]))
+        sut.receive(makeChunk(unfinishedLine))
+
+        sut.finish()
+
+        #expect(recorder.lines == [completeLine, unfinishedLine])
+    }
+
+    @Test
+    func `Finishing after a complete line delivers nothing more`() {
+        let (sut, recorder) = makeSUT()
+        let line = "first"
+        sut.receive(makeChunk(lines: [line]))
+
+        sut.finish()
+
+        #expect(recorder.lines == [line])
+    }
+
+    @Test
+    func `Finishing twice delivers the last line only once`() {
+        let (sut, recorder) = makeSUT()
+        let line = "unfinished"
+        sut.receive(makeChunk(line))
+
+        sut.finish()
+        sut.finish()
+
+        #expect(recorder.lines == [line])
+    }
+}
+
 // MARK: - Helpers
 private extension LineDeliveryTests {
     func makeChunk(_ text: String) -> Data {
