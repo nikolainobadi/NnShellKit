@@ -117,21 +117,33 @@ public protocol Shell: Sendable {
 public extension Shell {
     /// Runs `bash(_:)`, then passes each line of the returned output to `onLine`.
     ///
-    /// Lines are delivered only after the command ends.
+    /// Lines are delivered only after the command ends. When it throws `ShellError.failed`, the lines
+    /// of the error's output are delivered before the error is rethrown.
     @discardableResult
     func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) throws -> String {
-        let output = try bash(command)
-        LineDelivery.replay(output, onLine: onLine)
-        return output
+        do {
+            let output = try bash(command)
+            LineDelivery.replay(output, onLine: onLine)
+            return output
+        } catch let error as ShellError {
+            LineDelivery.replay(error, onLine: onLine)
+            throw error
+        }
     }
 
     /// Runs `run(_:args:)`, then passes each line of the returned output to `onLine`.
     ///
-    /// Lines are delivered only after the command ends.
+    /// Lines are delivered only after the command ends. When it throws `ShellError.failed`, the lines
+    /// of the error's output are delivered before the error is rethrown.
     @discardableResult
     func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) throws -> String {
-        let output = try run(program, args: args)
-        LineDelivery.replay(output, onLine: onLine)
-        return output
+        do {
+            let output = try run(program, args: args)
+            LineDelivery.replay(output, onLine: onLine)
+            return output
+        } catch let error as ShellError {
+            LineDelivery.replay(error, onLine: onLine)
+            throw error
+        }
     }
 }

@@ -61,6 +61,14 @@ extension LineDelivery {
         delivery.receive(Data(output.utf8))
         delivery.finish()
     }
+
+    /// Delivers every line of the output a failed command left in its error.
+    static func replay(_ error: ShellError, onLine: @escaping @Sendable (String) -> Void) {
+        switch error {
+        case .failed(_, _, let output):
+            replay(output, onLine: onLine)
+        }
+    }
 }
 
 // MARK: - Private Methods
