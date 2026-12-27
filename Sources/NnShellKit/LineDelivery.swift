@@ -25,7 +25,7 @@ final class LineDelivery {
         for piece in pieces.dropLast() {
             let line = unfinishedLine + piece
             unfinishedLine = Data()
-            deliver(line)
+            deliver(removingCarriageReturn(from: line))
         }
 
         if let remainder = pieces.last {
@@ -36,6 +36,11 @@ final class LineDelivery {
 
 // MARK: - Private Methods
 private extension LineDelivery {
+    /// Removes the `\r` of a `\r\n` line ending, whose `\n` is already gone.
+    func removingCarriageReturn(from line: Data) -> Data {
+        return line.last == UInt8(ascii: "\r") ? line.dropLast() : line
+    }
+
     func deliver(_ line: Data) {
         onLine(String(decoding: line, as: UTF8.self))
     }
