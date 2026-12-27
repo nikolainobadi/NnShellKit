@@ -502,6 +502,76 @@ extension MockShellTests {
     }
 }
 
+// MARK: - Line Delivery
+extension MockShellTests {
+    @Test
+    func `Delivers a command's result line by line and returns it`() throws {
+        let lines = ["first", "", "  second"]
+        let result = lines.joined(separator: "\n")
+        let sut = makeSUT(results: .ordered([result], shouldThrowErrorOnFinal: false))
+        let recorder = LineRecorder()
+
+        let output = try sut.bash("git log") { recorder.record($0) }
+
+        #expect(output == result)
+        #expect(recorder.lines == lines)
+    }
+
+    @Test
+    func `Delivers a program's result line by line and records it once`() throws {
+        let lines = ["first", "second"]
+        let sut = makeSUT(results: .ordered([lines.joined(separator: "\n")], shouldThrowErrorOnFinal: false))
+        let recorder = LineRecorder()
+
+        try sut.run("/usr/bin/git", args: ["log"]) { recorder.record($0) }
+
+        #expect(recorder.lines == lines)
+        #expect(sut.executedCommands == ["/usr/bin/git log"])
+    }
+
+    @Test
+    func `Delivers no lines for an empty result`() throws {
+        let sut = makeSUT(results: .ordered([""], shouldThrowErrorOnFinal: false))
+        let recorder = LineRecorder()
+
+        try sut.bash("git status") { recorder.record($0) }
+
+        #expect(recorder.lines.isEmpty)
+    }
+
+    @Test
+    func `A line callback can read the recorded commands`() throws {
+        let command = "git status"
+        let sut = makeSUT(results: .ordered(["clean"], shouldThrowErrorOnFinal: false))
+        let recorder = LineRecorder()
+
+        try sut.bash(command) { _ in sut.executedCommands.forEach { recorder.record($0) } }
+
+        #expect(recorder.lines == [command])
+    }
+
+    @Test
+    func `A mapped error delivers its output line by line before it is thrown`() {
+        let command = "swift build"
+        let lines = ["compiling", "error: failed"]
+        let errorOutput = lines.joined(separator: "\n")
+        let error = ShellError.failed(program: "/bin/bash", code: 3, output: errorOutput)
+        let sut = makeSUT(results: .byCommand([MockCommand(command: command, error: error)]))
+        let recorder = LineRecorder()
+
+        do {
+            try sut.bash(command) { recorder.record($0) }
+            Issue.record("Expected command to throw")
+        } catch let ShellError.failed(_, code, output) {
+            #expect(code == 3)
+            #expect(output == errorOutput)
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(recorder.lines == lines)
+    }
+}
+
 // MARK: - Concurrency
 extension MockShellTests {
     @Test

@@ -110,62 +110,47 @@ public struct NnShell: Shell {
     /// ```
     @discardableResult
     public func run(_ program: String, args: [String]) throws -> String {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: program)
-        p.arguments = args
+        try execute(program, args: args, onLine: nil)
+    }
+}
 
-        let pipe = Pipe()
-        p.standardInput = FileHandle.nullDevice
-        p.standardOutput = pipe
-        p.standardError = pipe
+public extension NnShell {
+    /// Executes a bash command string, passing each line of its output to `onLine` as it arrives.
+    ///
+    /// Behaves like `bash(_:)` in every other way. See `run(_:args:onLine:)` for how lines are delivered.
+    ///
+    /// - Parameters:
+    ///   - command: The bash command string to execute.
+    ///   - onLine: Called with each line of the command's stdout and stderr.
+    /// - Returns: The trimmed output from the command's stdout and stderr.
+    /// - Throws: `ShellError.failed` if the command returns a non-zero exit code.
+    @discardableResult
+    func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) throws -> String {
+        try run("/bin/bash", args: ["-c", command], onLine: onLine)
+    }
 
-        let reader = pipe.fileHandleForReading
-        let buffer = OSAllocatedUnfairLock(initialState: Data())
-        let group = DispatchGroup()
-        group.enter()
-
-        let readQueue = DispatchQueue(label: "nnshell.read")
-        readQueue.async {
-            while true {
-                let chunk = reader.availableData
-                if chunk.isEmpty { break }
-                buffer.withLock { $0.append(chunk) }
-            }
-            group.leave()
-        }
-
-        let termSemaphore = DispatchSemaphore(value: 0)
-        p.terminationHandler = { _ in termSemaphore.signal() }
-
-        let token = try registry.launch {
-            try p.run()
-            return p.processIdentifier
-        }
-        // Runs on return, after the output pipe has drained, so a grandchild still holding it stays tracked.
-        defer { registry.unregister(token) }
-        // Resolved right after launch: once the leader exits and is reaped, its group can't be identified.
-        let signalTarget = ProcessSignaller.signalTarget(for: p.processIdentifier)
-
-        if let t = timeout {
-            let result = termSemaphore.wait(timeout: .now() + t)
-            if result == .timedOut {
-                ProcessSignaller.terminate(targets: [signalTarget], gracePeriod: Self.timeoutGracePeriod)
-                _ = group.wait(timeout: .now() + 1)
-                let output = String(decoding: buffer.withLock { $0 }, as: UTF8.self)
-                throw ShellError.failed(program: program, code: 124, output: output)
-            }
-        } else {
-            p.waitUntilExit()
-        }
-
-        group.wait()
-        let output = String(decoding: buffer.withLock { $0 }, as: UTF8.self)
-
-        guard p.terminationStatus == 0, p.terminationReason == .exit else {
-            throw ShellError.failed(program: program, code: p.terminationStatus, output: output)
-        }
-
-        return output.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Executes a program, passing each line of its output to `onLine` as it arrives.
+    ///
+    /// Behaves like `run(_:args:)` in every other way.
+    ///
+    /// Lines arrive in output order, one at a time, on a background thread. Commands running in
+    /// parallel deliver independently, so a callback they share must be thread-safe. The line ending
+    /// (`\n` or `\r\n`) is removed and nothing else is trimmed. Blank lines are kept, and an
+    /// unfinished last line is delivered too, including at a timeout.
+    ///
+    /// No callback runs after this method returns or throws. To keep that promise, it waits for a
+    /// callback that is still running, even past the timeout. A slow callback also slows reading of
+    /// the command's output.
+    ///
+    /// - Parameters:
+    ///   - program: The absolute path to the program to execute.
+    ///   - args: An array of arguments to pass to the program.
+    ///   - onLine: Called with each line of the program's stdout and stderr.
+    /// - Returns: The trimmed output from the command's stdout and stderr.
+    /// - Throws: `ShellError.failed` if the command returns a non-zero exit code.
+    @discardableResult
+    func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) throws -> String {
+        try execute(program, args: args, onLine: onLine)
     }
 }
 
@@ -202,5 +187,73 @@ public extension NnShell {
     
     func runAndPrint(bash command: String) throws {
         try runAndPrint("/bin/bash", args: ["-c", command])
+    }
+}
+
+// MARK: - Private Methods
+private extension NnShell {
+    /// Runs a program to completion and captures its output, delivering lines when `onLine` is given.
+    func execute(_ program: String, args: [String], onLine: (@Sendable (String) -> Void)?) throws -> String {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: program)
+        p.arguments = args
+
+        let pipe = Pipe()
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = pipe
+        p.standardError = pipe
+
+        let reader = pipe.fileHandleForReading
+        let buffer = OSAllocatedUnfairLock(initialState: Data())
+        let delivery = onLine.map { LineDelivery(onLine: $0) }
+        let group = DispatchGroup()
+        group.enter()
+
+        let readQueue = DispatchQueue(label: "nnshell.read")
+        readQueue.async {
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }
+                buffer.withLock { $0.append(chunk) }
+                delivery?.receive(chunk)
+            }
+            delivery?.finish()
+            group.leave()
+        }
+
+        let termSemaphore = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in termSemaphore.signal() }
+
+        let token = try registry.launch {
+            try p.run()
+            return p.processIdentifier
+        }
+        // Runs on return, after the output pipe has drained, so a grandchild still holding it stays tracked.
+        defer { registry.unregister(token) }
+        // Resolved right after launch: once the leader exits and is reaped, its group can't be identified.
+        let signalTarget = ProcessSignaller.signalTarget(for: p.processIdentifier)
+
+        if let t = timeout {
+            let result = termSemaphore.wait(timeout: .now() + t)
+            if result == .timedOut {
+                ProcessSignaller.terminate(targets: [signalTarget], gracePeriod: Self.timeoutGracePeriod)
+                _ = group.wait(timeout: .now() + 1)
+                // An escaped process can keep the pipe open, so the reader may still be running.
+                delivery?.finish()
+                let output = String(decoding: buffer.withLock { $0 }, as: UTF8.self)
+                throw ShellError.failed(program: program, code: 124, output: output)
+            }
+        } else {
+            p.waitUntilExit()
+        }
+
+        group.wait()
+        let output = String(decoding: buffer.withLock { $0 }, as: UTF8.self)
+
+        guard p.terminationStatus == 0, p.terminationReason == .exit else {
+            throw ShellError.failed(program: program, code: p.terminationStatus, output: output)
+        }
+
+        return output.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

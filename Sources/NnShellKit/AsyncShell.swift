@@ -42,4 +42,78 @@ public protocol AsyncShell: Sendable {
     ///   or `CancellationError` if the awaiting task is cancelled.
     @discardableResult
     func run(_ program: String, args: [String]) async throws -> String
+
+    /// Executes a bash command string, passing each line of its output to `onLine`.
+    ///
+    /// Behaves like `bash(_:)` in every other way. See `run(_:args:onLine:)` for how lines are delivered.
+    ///
+    /// - Parameters:
+    ///   - command: The bash command string to execute.
+    ///   - onLine: Called with each line of the command's stdout and stderr.
+    /// - Returns: The trimmed output from the command's stdout and stderr.
+    /// - Throws: `ShellError.failed` if the command returns a non-zero exit code,
+    ///   or `CancellationError` if the awaiting task is cancelled.
+    @discardableResult
+    func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) async throws -> String
+
+    /// Executes a program, passing each line of its output to `onLine`.
+    ///
+    /// Behaves like `run(_:args:)` in every other way.
+    ///
+    /// `AsyncNnShell` delivers each line as it arrives. A type that uses the default implementation
+    /// delivers its lines only after the command ends.
+    ///
+    /// Lines arrive in output order, one at a time, and may arrive on a background thread. Commands
+    /// running in parallel deliver independently, so a callback they share must be thread-safe. The
+    /// line ending (`\n` or `\r\n`) is removed and nothing else is trimmed. Blank lines are kept, and
+    /// an unfinished last line is delivered too.
+    ///
+    /// No callback runs after this method returns or throws. To keep that promise, it waits for a
+    /// callback that is still running, even past a cancellation. A slow callback also slows reading of
+    /// the command's output.
+    ///
+    /// - Parameters:
+    ///   - program: The absolute path to the program to execute.
+    ///   - args: An array of arguments to pass to the program.
+    ///   - onLine: Called with each line of the program's stdout and stderr.
+    /// - Returns: The trimmed output from the command's stdout and stderr.
+    /// - Throws: `ShellError.failed` if the command returns a non-zero exit code,
+    ///   or `CancellationError` if the awaiting task is cancelled.
+    @discardableResult
+    func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) async throws -> String
+}
+
+// MARK: - Default Line Delivery
+public extension AsyncShell {
+    /// Runs `bash(_:)`, then passes each line of the returned output to `onLine`.
+    ///
+    /// Lines are delivered only after the command ends. When it throws `ShellError.failed`, the lines
+    /// of the error's output are delivered before the error is rethrown.
+    @discardableResult
+    func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) async throws -> String {
+        do {
+            let output = try await bash(command)
+            LineDelivery.replay(output, onLine: onLine)
+            return output
+        } catch let error as ShellError {
+            LineDelivery.replay(error, onLine: onLine)
+            throw error
+        }
+    }
+
+    /// Runs `run(_:args:)`, then passes each line of the returned output to `onLine`.
+    ///
+    /// Lines are delivered only after the command ends. When it throws `ShellError.failed`, the lines
+    /// of the error's output are delivered before the error is rethrown.
+    @discardableResult
+    func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) async throws -> String {
+        do {
+            let output = try await run(program, args: args)
+            LineDelivery.replay(output, onLine: onLine)
+            return output
+        } catch let error as ShellError {
+            LineDelivery.replay(error, onLine: onLine)
+            throw error
+        }
+    }
 }

@@ -226,6 +226,105 @@ extension NnShellTests {
     }
 }
 
+// MARK: - Line Delivery
+extension NnShellTests {
+    @Test
+    func `Delivers each line while the command is still running`() throws {
+        let sut = makeSUT(timeout: nil).sut
+        let recorder = LineRecorder()
+
+        try sut.bash("echo first; sleep 1; echo second") { recorder.record($0) }
+
+        #expect(recorder.lines == ["first", "second"])
+        let firstArrival = try #require(recorder.arrivalDates.first)
+        let lastArrival = try #require(recorder.arrivalDates.last)
+        #expect(lastArrival.timeIntervalSince(firstArrival) > 0.3)
+    }
+
+    @Test
+    func `Delivers the lines of a program run without a shell`() throws {
+        let sut = makeSUT(timeout: nil).sut
+        let recorder = LineRecorder()
+        let lines = ["first", "$HOME | second"]
+
+        try sut.run("/bin/echo", args: [lines.joined(separator: "\n")]) { recorder.record($0) }
+
+        #expect(recorder.lines == lines)
+    }
+
+    @Test
+    func `Delivers lines from both stdout and stderr`() throws {
+        let sut = makeSUT(timeout: nil).sut
+        let recorder = LineRecorder()
+
+        try sut.bash("echo output; echo error >&2; echo more output") { recorder.record($0) }
+
+        #expect(recorder.lines == ["output", "error", "more output"])
+    }
+
+    @Test
+    func `Delivers an unfinished last line before returning`() throws {
+        let sut = makeSUT(timeout: nil).sut
+        let recorder = LineRecorder()
+
+        try sut.bash("printf 'first\\nunfinished'") { recorder.record($0) }
+
+        #expect(recorder.lines == ["first", "unfinished"])
+    }
+
+    @Test
+    func `Delivers no lines for a command with no output`() throws {
+        let sut = makeSUT(timeout: nil).sut
+        let recorder = LineRecorder()
+
+        try sut.bash("true") { recorder.record($0) }
+
+        #expect(recorder.lines.isEmpty)
+    }
+
+    @Test
+    func `Returns the same trimmed output when lines are delivered`() throws {
+        let sut = makeSUT(timeout: nil).sut
+        let recorder = LineRecorder()
+        let command = "printf '\\n  first\\n\\nsecond  \\n\\n'"
+        let outputWithoutDelivery = try sut.bash(command)
+
+        let output = try sut.bash(command) { recorder.record($0) }
+
+        #expect(output == outputWithoutDelivery)
+    }
+
+    @Test
+    func `A failing command delivers its lines and then throws its exit code and output`() {
+        let sut = makeSUT(timeout: nil).sut
+        let recorder = LineRecorder()
+
+        do {
+            try sut.bash("echo first; echo second; exit 3") { recorder.record($0) }
+            Issue.record("Expected command to throw")
+        } catch let ShellError.failed(_, code, output) {
+            #expect(code == 3)
+            #expect(output == "first\nsecond\n")
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(recorder.lines == ["first", "second"])
+    }
+
+    @Test
+    func `Delivers lines live when used through the Shell protocol`() throws {
+        let sut: any Shell = makeSUT(timeout: nil).sut
+        let recorder = LineRecorder()
+
+        try sut.bash("echo first; sleep 1; echo second") { recorder.record($0) }
+
+        #expect(recorder.lines == ["first", "second"])
+        let firstArrival = try #require(recorder.arrivalDates.first)
+        let lastArrival = try #require(recorder.arrivalDates.last)
+        #expect(lastArrival.timeIntervalSince(firstArrival) > 0.3)
+    }
+}
+
 // MARK: - Terminating Child Processes
 extension NnShellTests {
     @Test
@@ -314,6 +413,42 @@ extension NnShellTests {
 
         let grandchildID = try ProcessProbe.waitForProcessID(in: pidFile)
         #expect(ProcessProbe.waitUntilDead(grandchildID))
+    }
+
+    @Test
+    func `A timeout delivers the unfinished line when an escaped process keeps the output pipe open`() throws {
+        let sut = makeSUT(timeout: 1).sut
+        let recorder = LineRecorder()
+        let pidFile = ProcessProbe.makeTemporaryFilePath()
+        let line = "unfinished"
+        let command = ProcessProbe.makeEscapedCommand(pidFile: pidFile, script: "print \"\(line)\"; sleep 8")
+
+        #expect(throws: ShellError.self) {
+            try sut.bash(command) { recorder.record($0) }
+        }
+        let linesAtThrow = recorder.lines
+        kill(try ProcessProbe.waitForProcessID(in: pidFile), SIGKILL)
+
+        #expect(linesAtThrow == [line])
+    }
+
+    @Test
+    func `No line is delivered after a timeout throws even when an escaped process keeps writing`() throws {
+        let sut = makeSUT(timeout: 1).sut
+        let recorder = LineRecorder()
+        let pidFile = ProcessProbe.makeTemporaryFilePath()
+        let script = "for (1..50) { print \"line $_\\n\"; select(undef, undef, undef, 0.1) }"
+        let command = ProcessProbe.makeEscapedCommand(pidFile: pidFile, script: script)
+
+        #expect(throws: ShellError.self) {
+            try sut.bash(command) { recorder.record($0) }
+        }
+        let linesAtThrow = recorder.lines
+        let escapedID = try ProcessProbe.waitForProcessID(in: pidFile)
+
+        #expect(ProcessProbe.waitUntilDead(escapedID))
+        #expect(!linesAtThrow.isEmpty)
+        #expect(recorder.lines == linesAtThrow)
     }
 }
 

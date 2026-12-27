@@ -18,6 +18,7 @@ final class ProcessRunner: @unchecked Sendable {
     private let process: Process
     private let reader: FileHandle
     private let registry: ProcessGroupRegistry
+    private let delivery: LineDelivery?
     private let drained = DispatchGroup()
     private let state = OSAllocatedUnfairLock(initialState: RunState(output: Data(), isCancelled: false, signalTarget: nil, registryToken: nil))
 
@@ -28,7 +29,7 @@ final class ProcessRunner: @unchecked Sendable {
     /// can hold the pipe open indefinitely, so this wait must be bounded.
     private let cancelledDrainTimeout: TimeInterval = 1
 
-    init(program: String, args: [String], registry: ProcessGroupRegistry) {
+    init(program: String, args: [String], registry: ProcessGroupRegistry, onLine: (@Sendable (String) -> Void)?) {
         let process = Process()
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: program)
@@ -41,6 +42,7 @@ final class ProcessRunner: @unchecked Sendable {
         self.process = process
         self.reader = pipe.fileHandleForReading
         self.registry = registry
+        self.delivery = onLine.map { LineDelivery(onLine: $0) }
     }
 
     func run() async throws -> String {
@@ -90,7 +92,10 @@ private extension ProcessRunner {
                 let chunk = reader.availableData
                 if chunk.isEmpty { break }
                 state.withLock { $0.output.append(chunk) }
+                // Outside the lock: a slow callback must not block `cancel()`.
+                delivery?.receive(chunk)
             }
+            delivery?.finish()
             drained.leave()
         }
     }
@@ -98,6 +103,8 @@ private extension ProcessRunner {
     func finish(continuation: CheckedContinuation<String, Error>) {
         if state.withLock({ $0.isCancelled }) {
             _ = drained.wait(timeout: .now() + cancelledDrainTimeout)
+            // An escaped process can keep the pipe open, so the reader may still be running.
+            delivery?.finish()
             unregister()
             continuation.resume(throwing: CancellationError())
             return

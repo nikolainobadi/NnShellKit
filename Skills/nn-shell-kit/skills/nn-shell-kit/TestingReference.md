@@ -33,6 +33,8 @@ public struct MockShell: Shell, Sendable
 |--------|---------|-------------|
 | `bash(_ command: String) throws` | `String` | Records command string, returns next result |
 | `run(_ program: String, args: [String]) throws` | `String` | Records assembled command, returns next result |
+| `bash(_ command: String, onLine:) throws` | `String` | Like `bash(_:)`, then passes each line of the result to `onLine` |
+| `run(_ program: String, args: [String], onLine:) throws` | `String` | Like `run(_:args:)`, then passes each line of the result to `onLine` |
 | `runAndPrint(_ program: String, args: [String]) throws` | `Void` | Records command and consumes a result without returning |
 | `runAndPrint(bash command: String) throws` | `Void` | Delegates to `runAndPrint("/bin/bash", args: ["-c", command])` |
 | `reset(results: [String])` | `Void` | Resets to array strategy with `shouldThrowErrorOnFinal: false` |
@@ -58,9 +60,26 @@ try mock.run("/bin/ls", args: ["-la"])          // records: "/bin/ls -la"
 try mock.runAndPrint(bash: "echo hi")           // records: "/bin/bash -c echo hi"
 ```
 
+### Line Delivery
+
+`bash(_:onLine:)` and `run(_:args:onLine:)` come from the default implementations in `Shell`:
+
+- The command is recorded once, in the same format as without `onLine`, and consumes one result.
+- The result's lines are delivered one after another before the call returns. The mock doesn't simulate output arriving over time.
+- An empty result delivers no lines.
+- A `ShellError.failed` result delivers the lines of its `output`, then throws.
+- The callback runs after the mock's lock is released, so it can read the mock, such as `executedCommands`.
+
+```swift
+let mock = MockShell(results: ["Compiling\nBuild complete!"])
+let output = try mock.bash("swift build", onLine: { print($0) }) // prints "Compiling", then "Build complete!"
+// output == "Compiling\nBuild complete!"
+// mock.executedCommands == ["swift build"]
+```
+
 ### Array Strategy Behavior
 
-- Results returned in FIFO order, shared across all four methods (`run`, `bash`, `runAndPrint` variants)
+- Results returned in FIFO order, shared across every method (`run`, `bash`, their `onLine` versions, `runAndPrint` variants)
 - When exhausted with `shouldThrowErrorOnFinal: false` → returns `""` indefinitely
 - When exhausted with `shouldThrowErrorOnFinal: true` → throws on every subsequent call
 
@@ -92,7 +111,8 @@ public struct MockAsyncShell: AsyncShell, Sendable
 
 - `bash(_ command: String) async throws -> String` records the exact command string.
 - `run(_ program: String, args: [String]) async throws -> String` records the program and arguments joined with spaces.
-- Both methods are `@discardableResult` and check task cancellation before recording or consuming a result. An already-cancelled caller receives `CancellationError`.
+- `bash(_:onLine:)` and `run(_:args:onLine:)` record and return the same way, then deliver the result's lines as `MockShell` does. An already-cancelled caller gets no lines.
+- Every method is `@discardableResult` and checks task cancellation before recording or consuming a result. An already-cancelled caller receives `CancellationError`.
 - Read `executedCommands` and `wasUnused`, or use `executedCommand(containing:)`, `commandCount(containing:)`, and `verifyCommand(at:equals:)` as with `MockShell`.
 - There are no `reset` or `runAndPrint` methods. Create a fresh instance for an independent scenario.
 - This mock resolves configured results immediately; it does not simulate a running process or process termination.

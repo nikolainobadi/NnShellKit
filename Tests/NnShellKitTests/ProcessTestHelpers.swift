@@ -70,6 +70,14 @@ enum ProcessProbe {
         return false
     }
 
+    /// A bash command that runs a Perl `script` in a process that leaves the command's process group.
+    ///
+    /// The process writes its pid into `pidFile`, holds the output pipe open, and doesn't buffer its
+    /// output. Stopping the command doesn't stop it, so the script must exit by itself or be killed.
+    static func makeEscapedCommand(pidFile: String, script: String) -> String {
+        return "perl -e 'use POSIX; setsid(); $| = 1; open(F, \">\(pidFile)\"); print F $$; close(F); \(script)' & wait"
+    }
+
     /// A process that runs `command` through bash, configured but not launched.
     static func makeBashProcess(_ command: String) -> Process {
         let process = Process()
@@ -121,11 +129,87 @@ final class BackgroundRun: @unchecked Sendable {
         case threw(Error)
         case stillRunning
 
+        var didReturn: Bool {
+            if case .returned = self {
+                return true
+            }
+            return false
+        }
+
+        var isStillRunning: Bool {
+            if case .stillRunning = self {
+                return true
+            }
+            return false
+        }
+
         var didThrow: Bool {
             if case .threw = self {
                 return true
             }
             return false
         }
+    }
+}
+
+/// Stores delivered lines in order, so a test can read them from another thread.
+final class LineRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private let release = DispatchSemaphore(value: 0)
+    private var recordedLines: [String] = []
+    private var recordedDates: [Date] = []
+    private var shouldBlock = false
+
+    var lines: [String] {
+        lock.withLock { recordedLines }
+    }
+
+    /// When each line in `lines` was delivered.
+    var arrivalDates: [Date] {
+        lock.withLock { recordedDates }
+    }
+
+    func record(_ line: String) {
+        let isBlocked = lock.withLock {
+            recordedLines.append(line)
+            recordedDates.append(Date())
+            defer { shouldBlock = false }
+            return shouldBlock
+        }
+
+        if isBlocked {
+            release.wait()
+        }
+    }
+
+    /// Makes the next callback record its line and then keep running until `releaseCallback()`.
+    func blockNextCallback() {
+        lock.withLock { shouldBlock = true }
+    }
+
+    func releaseCallback() {
+        release.signal()
+    }
+
+    /// Waits for `line` to be delivered.
+    func waitForLine(_ line: String) -> Bool {
+        for _ in 0..<50 {
+            if lines.contains(line) {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return false
+    }
+
+    /// Waits for `line` to be delivered, suspending instead of blocking a thread.
+    func waitForLine(_ line: String) async -> Bool {
+        for _ in 0..<50 {
+            if lines.contains(line) {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return false
     }
 }
