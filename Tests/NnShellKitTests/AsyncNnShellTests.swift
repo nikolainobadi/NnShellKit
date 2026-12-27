@@ -220,6 +220,50 @@ extension AsyncNnShellTests {
         #expect(Date().timeIntervalSince(start) < 5)
         kill(escapedID, SIGKILL)
     }
+
+    @Test
+    func `Cancelling delivers the unfinished line when an escaped process keeps the output pipe open`() async throws {
+        let sut = makeSUT().sut
+        let recorder = LineRecorder()
+        let pidFile = ProcessProbe.makeTemporaryFilePath()
+        let lines = ["first", "unfinished"]
+        let script = "print \"\(lines.joined(separator: "\\n"))\"; sleep 8"
+        let command = ProcessProbe.makeEscapedCommand(pidFile: pidFile, script: script)
+        let task = Task { try await sut.bash(command) { recorder.record($0) } }
+
+        let didStart = await recorder.waitForLine(lines[0])
+        task.cancel()
+        await #expect(throws: CancellationError.self) {
+            try await task.value
+        }
+        let linesAtThrow = recorder.lines
+        kill(try await ProcessProbe.waitForProcessID(in: pidFile), SIGKILL)
+
+        #expect(didStart)
+        #expect(linesAtThrow == lines)
+    }
+
+    @Test
+    func `No line is delivered after a cancelled command throws even when an escaped process keeps writing`() async throws {
+        let sut = makeSUT().sut
+        let recorder = LineRecorder()
+        let pidFile = ProcessProbe.makeTemporaryFilePath()
+        let script = "for (1..40) { print \"line $_\\n\"; select(undef, undef, undef, 0.1) }"
+        let command = ProcessProbe.makeEscapedCommand(pidFile: pidFile, script: script)
+        let task = Task { try await sut.bash(command) { recorder.record($0) } }
+
+        let didStart = await recorder.waitForLine("line 1")
+        task.cancel()
+        await #expect(throws: CancellationError.self) {
+            try await task.value
+        }
+        let linesAtThrow = recorder.lines
+        let escapedID = try await ProcessProbe.waitForProcessID(in: pidFile)
+
+        #expect(await ProcessProbe.waitUntilDead(escapedID))
+        #expect(didStart)
+        #expect(recorder.lines == linesAtThrow)
+    }
 }
 
 // MARK: - Terminating Child Processes
