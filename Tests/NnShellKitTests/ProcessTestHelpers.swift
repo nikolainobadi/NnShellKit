@@ -121,6 +121,20 @@ final class BackgroundRun: @unchecked Sendable {
         case threw(Error)
         case stillRunning
 
+        var didReturn: Bool {
+            if case .returned = self {
+                return true
+            }
+            return false
+        }
+
+        var isStillRunning: Bool {
+            if case .stillRunning = self {
+                return true
+            }
+            return false
+        }
+
         var didThrow: Bool {
             if case .threw = self {
                 return true
@@ -133,14 +147,33 @@ final class BackgroundRun: @unchecked Sendable {
 /// Stores delivered lines in order, so a test can read them from another thread.
 final class LineRecorder: @unchecked Sendable {
     private let lock = NSLock()
+    private let release = DispatchSemaphore(value: 0)
     private var recordedLines: [String] = []
+    private var shouldBlock = false
 
     var lines: [String] {
         lock.withLock { recordedLines }
     }
 
     func record(_ line: String) {
-        lock.withLock { recordedLines.append(line) }
+        let isBlocked = lock.withLock {
+            recordedLines.append(line)
+            defer { shouldBlock = false }
+            return shouldBlock
+        }
+
+        if isBlocked {
+            release.wait()
+        }
+    }
+
+    /// Makes the next callback record its line and then keep running until `releaseCallback()`.
+    func blockNextCallback() {
+        lock.withLock { shouldBlock = true }
+    }
+
+    func releaseCallback() {
+        release.signal()
     }
 
     /// Waits for `line` to be delivered.

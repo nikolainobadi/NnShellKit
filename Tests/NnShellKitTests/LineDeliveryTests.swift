@@ -120,6 +120,37 @@ extension LineDeliveryTests {
     }
 }
 
+// MARK: - After Finishing
+extension LineDeliveryTests {
+    @Test
+    func `Delivers nothing that arrives after finishing`() {
+        let (sut, recorder) = makeSUT()
+        sut.finish()
+
+        sut.receive(makeChunk(lines: ["late"]))
+
+        #expect(recorder.lines.isEmpty)
+    }
+
+    @Test
+    func `Finishing waits for a callback that is still running`() {
+        let (sut, recorder) = makeSUT()
+        let line = "first"
+        let chunk = makeChunk(lines: [line])
+        recorder.blockNextCallback()
+        let receiving = BackgroundRun { sut.receive(chunk) }
+        #expect(recorder.waitForLine(line))
+
+        let finishing = BackgroundRun { sut.finish() }
+        let outcomeWhileBlocked = finishing.outcome(waitingUpTo: 0.5)
+        recorder.releaseCallback()
+
+        #expect(outcomeWhileBlocked.isStillRunning)
+        #expect(finishing.outcome(waitingUpTo: 5).didReturn)
+        #expect(receiving.outcome(waitingUpTo: 5).didReturn)
+    }
+}
+
 // MARK: - Helpers
 private extension LineDeliveryTests {
     func makeChunk(_ text: String) -> Data {
