@@ -33,8 +33,15 @@ final class LineDelivery {
         }
     }
 
+    /// Delivers the last line when the output ended without a newline.
     func finish() {
-        onLine("stub")
+        guard !unfinishedLine.isEmpty else {
+            return
+        }
+
+        let line = unfinishedLine
+        unfinishedLine = Data()
+        deliver(line)
     }
 }
 
