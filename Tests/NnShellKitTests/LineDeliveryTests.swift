@@ -1,0 +1,78 @@
+//
+//  LineDeliveryTests.swift
+//  NnShellKitTests
+//
+//  Created by Nikolai Nobadi on 12/27/26.
+//
+
+import Testing
+import Foundation
+@testable import NnShellKit
+
+struct LineDeliveryTests {
+    @Test
+    func `Delivers each complete line in order`() {
+        let (sut, recorder) = makeSUT()
+        let lines = ["first", "second", "third"]
+
+        sut.receive(makeChunk(lines: lines))
+
+        #expect(recorder.lines == lines)
+    }
+
+    @Test
+    func `Keeps blank lines and surrounding spaces`() {
+        let (sut, recorder) = makeSUT()
+        let lines = ["", "  padded  ", "", "\tindented"]
+
+        sut.receive(makeChunk(lines: lines))
+
+        #expect(recorder.lines == lines)
+    }
+
+    @Test
+    func `Holds an unfinished line until the rest of it arrives`() {
+        let (sut, recorder) = makeSUT()
+        let start = "unfin"
+        let rest = "ished"
+
+        sut.receive(makeChunk(start))
+        #expect(recorder.lines.isEmpty)
+
+        sut.receive(makeChunk(lines: [rest]))
+        #expect(recorder.lines == [start + rest])
+    }
+
+    @Test
+    func `Decodes a character split across two chunks`() {
+        let (sut, recorder) = makeSUT()
+        let line = "🚀 launched"
+        let chunk = makeChunk(lines: [line])
+
+        sut.receive(chunk.prefix(2))
+        sut.receive(chunk.dropFirst(2))
+
+        #expect(recorder.lines == [line])
+    }
+}
+
+// MARK: - Helpers
+private extension LineDeliveryTests {
+    func makeChunk(_ text: String) -> Data {
+        return .init(text.utf8)
+    }
+
+    func makeChunk(lines: [String], ending: String = "\n") -> Data {
+        return makeChunk(lines.map { $0 + ending }.joined())
+    }
+}
+
+// MARK: - SUT
+private extension LineDeliveryTests {
+    func makeSUT() -> (sut: LineDelivery, recorder: LineRecorder) {
+        let recorder = LineRecorder()
+        let sut = LineDelivery(onLine: { recorder.record($0) })
+
+        return (sut, recorder)
+    }
+}

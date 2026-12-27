@@ -129,3 +129,39 @@ final class BackgroundRun: @unchecked Sendable {
         }
     }
 }
+
+/// Stores delivered lines in order, so a test can read them from another thread.
+final class LineRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedLines: [String] = []
+
+    var lines: [String] {
+        lock.withLock { recordedLines }
+    }
+
+    func record(_ line: String) {
+        lock.withLock { recordedLines.append(line) }
+    }
+
+    /// Waits for `line` to be delivered.
+    func waitForLine(_ line: String) -> Bool {
+        for _ in 0..<50 {
+            if lines.contains(line) {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return false
+    }
+
+    /// Waits for `line` to be delivered, suspending instead of blocking a thread.
+    func waitForLine(_ line: String) async -> Bool {
+        for _ in 0..<50 {
+            if lines.contains(line) {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return false
+    }
+}
