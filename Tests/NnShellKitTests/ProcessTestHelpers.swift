@@ -149,15 +149,22 @@ final class LineRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private let release = DispatchSemaphore(value: 0)
     private var recordedLines: [String] = []
+    private var recordedDates: [Date] = []
     private var shouldBlock = false
 
     var lines: [String] {
         lock.withLock { recordedLines }
     }
 
+    /// When each line in `lines` was delivered.
+    var arrivalDates: [Date] {
+        lock.withLock { recordedDates }
+    }
+
     func record(_ line: String) {
         let isBlocked = lock.withLock {
             recordedLines.append(line)
+            recordedDates.append(Date())
             defer { shouldBlock = false }
             return shouldBlock
         }
