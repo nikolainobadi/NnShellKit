@@ -170,6 +170,18 @@ public struct NnShell: Shell {
 }
 
 public extension NnShell {
+    @discardableResult
+    func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) throws -> String {
+        try run("/bin/bash", args: ["-c", command], onLine: onLine)
+    }
+
+    @discardableResult
+    func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) throws -> String {
+        throw ShellError.failed(program: program, code: -1, output: "")
+    }
+}
+
+public extension NnShell {
     func runAndPrint(_ program: String, args: [String]) throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: program)
