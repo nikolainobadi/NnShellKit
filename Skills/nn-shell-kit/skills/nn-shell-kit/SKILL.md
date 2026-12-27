@@ -1,6 +1,6 @@
 ---
 name: nn-shell-kit
-description: NnShellKit Swift API reference for shell command execution. USE WHEN importing NnShellKit, executing shell commands from Swift, using Shell or AsyncShell protocols, NnShell, AsyncNnShell, MockShell, MockAsyncShell, ChildProcesses, process shutdown, bash commands, run process, runAndPrint, shell error handling.
+description: NnShellKit Swift API reference for shell command execution. USE WHEN importing NnShellKit, executing shell commands from Swift, using Shell or AsyncShell protocols, NnShell, AsyncNnShell, MockShell, MockAsyncShell, ChildProcesses, process shutdown, bash commands, run process, runAndPrint, onLine, delivering command output line by line, shell error handling.
 user-invocable: true
 ---
 
@@ -20,7 +20,7 @@ Lightweight Swift package for executing shell commands with proper error handlin
 
 | File | Purpose | Load When |
 |------|---------|-----------|
-| `ApiReference.md` | Shell / AsyncShell protocols, NnShell / AsyncNnShell, ChildProcesses, ShellError — full API with behavioral docs | Implementing shell commands, choosing synchronous or async execution, handling errors, cancellation, and application shutdown |
+| `ApiReference.md` | Shell / AsyncShell protocols, NnShell / AsyncNnShell, ChildProcesses, ShellError — full API with behavioral docs | Implementing shell commands, choosing synchronous or async execution, receiving output line by line, handling errors, cancellation, and application shutdown |
 | `TestingReference.md` | MockShell, MockAsyncShell, MockCommand — test helpers with complete examples | Writing tests for code that uses Shell or AsyncShell |
 
 ## Quick Reference
@@ -29,11 +29,12 @@ Lightweight Swift package for executing shell commands with proper error handlin
 - **Shell** — Sendable synchronous protocol defining `bash()`, `run()`, `runAndPrint()`, `runAndPrint(bash:)` methods
 - **NnShell** — Production implementation using Foundation Process with optional timeout
 - **AsyncShell** — Sendable protocol with async `bash()` and `run()` for captured output
-- **AsyncNnShell** — Cancellable async implementation; no streaming methods or timeout initializer
+- **AsyncNnShell** — Cancellable async implementation; no `runAndPrint` methods or timeout initializer
 - **ChildProcesses** — `terminateAll(gracePeriod:)` stops tracked commands at application shutdown and permanently refuses new production launches with `CancellationError`
 - **ShellError** — Error enum with `.failed(program:code:output:)` case
 - `bash()` delegates to `run("/bin/bash", args: ["-c", command])` — use for pipes, redirects, env vars
 - `run()` executes programs directly — use for discrete arguments without shell interpretation
+- `bash(_:onLine:)` and `run(_:args:onLine:)` — on both protocols; pass each line of output to a callback and still return the captured output. `NnShell` and `AsyncNnShell` deliver lines as they arrive; types using the default implementations, including both mocks, deliver them after the command ends
 
 ### Testing
 - Import `NnShellTesting` for test helpers and the public `NnShellKit` API it re-exports; a separate `import NnShellKit` is optional in test files.
@@ -46,5 +47,6 @@ Lightweight Swift package for executing shell commands with proper error handlin
 
 - "How do I run a bash command from Swift?" -> Loads ApiReference.md
 - "What's the difference between run and bash?" -> Loads ApiReference.md
+- "How do I show a command's output line by line while it runs?" -> Loads ApiReference.md
 - "How do I stop child processes before my app exits?" -> Loads ApiReference.md
 - "How do I mock shell commands in tests?" -> Loads TestingReference.md

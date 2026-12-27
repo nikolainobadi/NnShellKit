@@ -13,6 +13,8 @@ The central abstraction for shell command execution. Depend on this protocol for
 public protocol Shell: Sendable {
     @discardableResult func bash(_ command: String) throws -> String
     @discardableResult func run(_ program: String, args: [String]) throws -> String
+    @discardableResult func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) throws -> String
+    @discardableResult func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) throws -> String
     func runAndPrint(_ program: String, args: [String]) throws
     func runAndPrint(bash command: String) throws
 }
@@ -24,6 +26,8 @@ public protocol Shell: Sendable {
 |--------|---------|-------------|
 | `bash(_ command: String)` | `String` | Executes a bash command with full shell features (pipes, redirects, env vars) |
 | `run(_ program: String, args: [String])` | `String` | Executes a program directly without shell interpretation |
+| `bash(_ command: String, onLine:)` | `String` | Like `bash(_:)`, and passes each line of output to `onLine` |
+| `run(_ program: String, args: [String], onLine:)` | `String` | Like `run(_:args:)`, and passes each line of output to `onLine` |
 | `runAndPrint(_ program: String, args: [String])` | `Void` | Executes a program and streams output directly to stdout/stderr |
 | `runAndPrint(bash command: String)` | `Void` | Executes a bash command and streams output directly to stdout/stderr |
 
@@ -42,8 +46,8 @@ func deploy(using shell: Shell) throws {
 
 | Implementation | Key Difference |
 |---------------|----------------|
-| `NnShell` | Production — executes real processes via Foundation, supports timeout |
-| `MockShell` | Testing — records commands, returns preconfigured results |
+| `NnShell` | Production — executes real processes via Foundation, supports timeout, delivers lines as they arrive |
+| `MockShell` | Testing — records commands, returns preconfigured results, delivers their lines all at once |
 
 ### Method Selection Guide
 
@@ -53,6 +57,7 @@ func deploy(using shell: Shell) throws {
 | Shell features with streamed output | `runAndPrint(bash:)` |
 | Direct execution with captured output | `run()` |
 | Direct execution with streamed output | `runAndPrint(_:args:)` |
+| Captured output, plus each line as it arrives | `run(_:args:onLine:)` / `bash(_:onLine:)` |
 | Capture output as a String | `run()` / `bash()` |
 | Time-sensitive command with timeout | `run()` / `bash()` with `NnShell(timeout:)` |
 
@@ -61,6 +66,47 @@ func deploy(using shell: Shell) throws {
 - `bash(cmd)` delegates to `run("/bin/bash", args: ["-c", cmd])`
 - `runAndPrint(bash: cmd)` delegates to `runAndPrint("/bin/bash", args: ["-c", cmd])`
 <!-- /type:Shell -->
+
+---
+
+## Line Delivery
+
+`bash(_:onLine:)` and `run(_:args:onLine:)` pass each line of a command's output to a callback and still return the full trimmed output. Both `Shell` and `AsyncShell` require them. Use them to show progress, or to react to output, while a command runs.
+
+```swift
+let output = try shell.bash("swift build", onLine: { line in
+    print("build: \(line)")
+})
+
+let asyncOutput = try await asyncShell.run("/usr/bin/git", args: ["fetch", "--verbose"], onLine: { line in
+    print(line)
+})
+```
+
+### What the Callback Receives
+
+- Lines from stdout and stderr together, in output order, one at a time for each command.
+- Each line without its line ending (`\n` or `\r\n`). Nothing else is trimmed, and blank lines are kept.
+- An unfinished last line, including at a timeout or cancellation. Empty output makes no calls.
+
+### Threads and Timing
+
+- `NnShell` and `AsyncNnShell` call `onLine` on a background thread. Commands running in parallel deliver independently, so a callback they share must be thread-safe.
+- No callback runs after the call returns or throws. To keep that promise, the call waits for a callback that is still running, even past a timeout or cancellation.
+- A slow callback also slows reading of the command's output.
+- Some programs hold back their output when it goes to a pipe, so their lines arrive late, often all at once when the program exits. NnShellKit doesn't force them to flush. Use the program's own unbuffered or line-buffered option when it has one, such as `grep --line-buffered` or `python3 -u`.
+
+The returned output, errors, null-device stdin, timeout, cancellation and shutdown tracking work as they do without `onLine`. A failing command delivers its lines and then throws `ShellError.failed` with the same output.
+
+### Default Implementations
+
+Protocol extensions implement both methods, so existing `Shell` and `AsyncShell` conformers compile unchanged. A default calls the method without `onLine` and delivers the lines only after the command ends:
+
+- On success, it delivers the lines of the returned output, then returns it.
+- On `ShellError.failed`, it delivers the lines of the error's output, then rethrows the error.
+- Any other error, such as `CancellationError`, is rethrown with no lines delivered.
+
+`MockShell` and `MockAsyncShell` use these defaults. A custom type that runs real processes should implement both methods itself if its callers need lines while the command runs.
 
 ---
 
@@ -103,6 +149,7 @@ try timedShell.runAndPrint(bash: "swift test")
 - Output is read asynchronously on a background `DispatchQueue` to prevent truncation
 - Returned output is trimmed with `trimmingCharacters(in: .whitespacesAndNewlines)`
 - Error payloads carry raw, untrimmed output
+- `bash(_:onLine:)` and `run(_:args:onLine:)` also deliver each line as it arrives; see [Line Delivery](#line-delivery)
 
 ### Timeout Support
 
@@ -110,6 +157,7 @@ try timedShell.runAndPrint(bash: "swift test")
 - On timeout: sends SIGTERM to the command’s process group when the command leads it, otherwise to the command itself. After a one-second grace period, sends SIGKILL to anything still alive in that target, then throws `ShellError.failed` with exit code `124`.
 - Descendants that leave the process group can survive the timeout. The grace period and remaining-output wait can extend the call beyond the configured timeout.
 - Timeout output may be partial (only data read before the kill sequence)
+- With `onLine`, a timeout delivers an unfinished last line before throwing, and waits for a callback that is still running
 
 ### Standard Input
 
@@ -134,16 +182,18 @@ try timedShell.runAndPrint(bash: "swift test")
 <!-- type:AsyncShell -->
 ## Protocol: AsyncShell
 
-Import `NnShellKit`. Use this separate protocol for async captured output and task cancellation; use `Shell` for synchronous execution and streaming. Both protocols require `Sendable` conformers.
+Import `NnShellKit`. Use this separate protocol for async captured output and task cancellation; use `Shell` for synchronous execution and `runAndPrint`. Both protocols require `Sendable` conformers.
 
 ```swift
 public protocol AsyncShell: Sendable {
     @discardableResult func bash(_ command: String) async throws -> String
     @discardableResult func run(_ program: String, args: [String]) async throws -> String
+    @discardableResult func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) async throws -> String
+    @discardableResult func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) async throws -> String
 }
 ```
 
-`AsyncNnShell` is the production implementation; `MockAsyncShell` in `NnShellTesting` supplies configured results for tests. Neither async type provides `runAndPrint`.
+`AsyncNnShell` is the production implementation; `MockAsyncShell` in `NnShellTesting` supplies configured results for tests. Neither async type provides `runAndPrint`; use the `onLine` methods to receive output while a command runs. See [Line Delivery](#line-delivery).
 <!-- /type:AsyncShell -->
 
 ---
@@ -168,6 +218,7 @@ func currentBranch(using shell: any AsyncShell) async throws -> String {
 ### Output and Errors
 
 - Captures stdout and stderr together, trimming whitespace and newlines on success.
+- `bash(_:onLine:)` and `run(_:args:onLine:)` also deliver each line as it arrives; see [Line Delivery](#line-delivery).
 - Non-zero exit or abnormal termination throws `ShellError.failed` with the program path, termination status, and raw, untrimmed output.
 - Launch errors propagate directly from Foundation rather than being wrapped in `ShellError`.
 - Stdin is the null device, as with `NnShell.run()`/`bash()`. A command that opens `/dev/tty` directly can still be suspended; cancel the task if it stalls.
@@ -179,6 +230,8 @@ func currentBranch(using shell: any AsyncShell) async throws -> String {
 Cancel the task awaiting the command. A task already cancelled before launch does not spawn a process. For a running command, cancellation sends SIGTERM to its process group when the process leads that group, otherwise to the process itself. Anything still alive in that target receives SIGKILL after a one-second grace period.
 
 Descendants that leave the process group can survive cancellation. Cancellation bounds the wait for remaining output, so an escaped descendant holding the output pipe open does not indefinitely delay the cancellation error. Do not treat the error as proof that every descendant has exited.
+
+With `onLine`, a cancelled command delivers an unfinished last line before throwing, and the call waits for a callback that is still running.
 <!-- /type:AsyncNnShell -->
 
 ---
@@ -255,7 +308,8 @@ do {
 - **Use `bash()` for shell features, `run()` for direct execution** — `bash()` supports pipes, redirects, and globbing. `run()` avoids shell interpretation overhead and injection risks.
 - **Set timeouts for untrusted commands** — `NnShell(timeout: 30)` prevents hanging. Only `run()`/`bash()` respect the timeout; `runAndPrint` waits indefinitely.
 - **Captured runs get no input** — `run()`/`bash()` on both shells use a null stdin. Run terminal-aware tools such as the `claude` CLI through them, not `runAndPrint`.
-- **Stdout and stderr are merged** — Both `run()` and `bash()` combine stdout and stderr into a single output string. You cannot distinguish between them.
+- **Use `onLine` for progress, `runAndPrint` for plain console output** — `onLine` captures the output, works on both shells and respects timeouts and cancellation. Keep the callback quick, because a slow one slows reading.
+- **Stdout and stderr are merged** — Both `run()` and `bash()` combine stdout and stderr into a single output string, and `onLine` receives lines from both. You cannot distinguish between them.
 - **Output is auto-trimmed on success** — Trailing newlines and whitespace are stripped from successful output. Error payloads carry raw, untrimmed output.
 - **Handle both `NSError` and `ShellError`** — Missing executables throw `NSError` from `run()`/`bash()` but `ShellError` from `runAndPrint()`. Catch broadly or handle both.
 - **Exit code 124 = timeout** — This follows the Unix `timeout` command convention. Timeout output may be partial.
