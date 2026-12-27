@@ -55,6 +55,59 @@ extension MockAsyncShellTests {
     }
 }
 
+// MARK: - Line Delivery
+extension MockAsyncShellTests {
+    @Test
+    func `Delivers a command's result line by line and returns it`() async throws {
+        let lines = ["first", "", "  second"]
+        let result = lines.joined(separator: "\n")
+        let sut = makeSUT(results: .ordered([result]))
+        let recorder = LineRecorder()
+
+        let output = try await sut.bash("git log") { recorder.record($0) }
+
+        #expect(output == result)
+        #expect(recorder.lines == lines)
+    }
+
+    @Test
+    func `Delivers a program's result line by line and records it once`() async throws {
+        let lines = ["first", "second"]
+        let sut = makeSUT(results: .ordered([lines.joined(separator: "\n")]))
+        let recorder = LineRecorder()
+
+        try await sut.run("/usr/bin/git", args: ["log"]) { recorder.record($0) }
+
+        #expect(recorder.lines == lines)
+        #expect(sut.executedCommands == ["/usr/bin/git log"])
+    }
+
+    @Test
+    func `Delivers no lines for an empty result`() async throws {
+        let sut = makeSUT(results: .ordered([""]))
+        let recorder = LineRecorder()
+
+        try await sut.bash("git status") { recorder.record($0) }
+
+        #expect(recorder.lines.isEmpty)
+    }
+
+    @Test
+    func `Throws CancellationError without delivering lines when the task is cancelled`() async {
+        let sut = makeSUT(results: .ordered(["unused"]))
+        let recorder = LineRecorder()
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await sut.bash("git push") { recorder.record($0) }
+        }
+
+        await #expect(throws: CancellationError.self) {
+            try await task.value
+        }
+        #expect(recorder.lines.isEmpty)
+    }
+}
+
 // MARK: - SUT
 private extension MockAsyncShellTests {
     enum Results {

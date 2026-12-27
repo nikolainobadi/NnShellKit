@@ -143,6 +143,19 @@ extension AsyncNnShellTests {
             #expect(recorder.lines == ["\(name)1", "\(name)2", "\(name)3"])
         }
     }
+
+    @Test
+    func `Delivers lines live when used through the AsyncShell protocol`() async throws {
+        let sut: any AsyncShell = makeSUT().sut
+        let recorder = LineRecorder()
+
+        try await sut.bash("echo first; sleep 1; echo second") { recorder.record($0) }
+
+        #expect(recorder.lines == ["first", "second"])
+        let firstArrival = try #require(recorder.arrivalDates.first)
+        let lastArrival = try #require(recorder.arrivalDates.last)
+        #expect(lastArrival.timeIntervalSince(firstArrival) > 0.3)
+    }
 }
 
 // MARK: - Cancellation
