@@ -53,6 +53,16 @@ final class LineDelivery: @unchecked Sendable {
     }
 }
 
+// MARK: - Finished Output
+extension LineDelivery {
+    /// Delivers every line of output that is already complete.
+    static func replay(_ output: String, onLine: @escaping @Sendable (String) -> Void) {
+        let delivery = LineDelivery(onLine: onLine)
+        delivery.receive(Data(output.utf8))
+        delivery.finish()
+    }
+}
+
 // MARK: - Private Methods
 private extension LineDelivery {
     /// Call only while holding the lock.

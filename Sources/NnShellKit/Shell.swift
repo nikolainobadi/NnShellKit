@@ -38,6 +38,43 @@ public protocol Shell: Sendable {
     @discardableResult
     func run(_ program: String, args: [String]) throws -> String
 
+    /// Executes a bash command string, passing each line of its output to `onLine`.
+    ///
+    /// Behaves like `bash(_:)` in every other way. See `run(_:args:onLine:)` for how lines are delivered.
+    ///
+    /// - Parameters:
+    ///   - command: The bash command string to execute.
+    ///   - onLine: Called with each line of the command's stdout and stderr.
+    /// - Returns: The trimmed output from the command's stdout and stderr.
+    /// - Throws: `ShellError.failed` if the command returns a non-zero exit code.
+    @discardableResult
+    func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) throws -> String
+
+    /// Executes a program, passing each line of its output to `onLine`.
+    ///
+    /// Behaves like `run(_:args:)` in every other way.
+    ///
+    /// `NnShell` delivers each line as it arrives. A type that uses the default implementation
+    /// delivers its lines only after the command ends.
+    ///
+    /// Lines arrive in output order, one at a time, and may arrive on a background thread. Commands
+    /// running in parallel deliver independently, so a callback they share must be thread-safe. The
+    /// line ending (`\n` or `\r\n`) is removed and nothing else is trimmed. Blank lines are kept, and
+    /// an unfinished last line is delivered too.
+    ///
+    /// No callback runs after this method returns or throws. To keep that promise, it waits for a
+    /// callback that is still running, even past a timeout. A slow callback also slows reading of
+    /// the command's output.
+    ///
+    /// - Parameters:
+    ///   - program: The absolute path to the program to execute.
+    ///   - args: An array of arguments to pass to the program.
+    ///   - onLine: Called with each line of the program's stdout and stderr.
+    /// - Returns: The trimmed output from the command's stdout and stderr.
+    /// - Throws: `ShellError.failed` if the command returns a non-zero exit code.
+    @discardableResult
+    func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) throws -> String
+
     /// Executes a program with the specified arguments, streaming output directly to stdout/stderr.
     ///
     /// This method runs the program and pipes its output directly to the console in real-time,
@@ -76,14 +113,25 @@ public protocol Shell: Sendable {
     func runAndPrint(bash command: String) throws
 }
 
+// MARK: - Default Line Delivery
 public extension Shell {
+    /// Runs `bash(_:)`, then passes each line of the returned output to `onLine`.
+    ///
+    /// Lines are delivered only after the command ends.
     @discardableResult
     func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) throws -> String {
-        throw ShellError.failed(program: "/bin/bash", code: -1, output: "")
+        let output = try bash(command)
+        LineDelivery.replay(output, onLine: onLine)
+        return output
     }
 
+    /// Runs `run(_:args:)`, then passes each line of the returned output to `onLine`.
+    ///
+    /// Lines are delivered only after the command ends.
     @discardableResult
     func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) throws -> String {
-        throw ShellError.failed(program: program, code: -1, output: "")
+        let output = try run(program, args: args)
+        LineDelivery.replay(output, onLine: onLine)
+        return output
     }
 }
