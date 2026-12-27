@@ -103,6 +103,8 @@ private extension ProcessRunner {
     func finish(continuation: CheckedContinuation<String, Error>) {
         if state.withLock({ $0.isCancelled }) {
             _ = drained.wait(timeout: .now() + cancelledDrainTimeout)
+            // An escaped process can keep the pipe open, so the reader may still be running.
+            delivery?.finish()
             unregister()
             continuation.resume(throwing: CancellationError())
             return
