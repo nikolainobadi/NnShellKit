@@ -310,6 +310,19 @@ extension NnShellTests {
         }
         #expect(recorder.lines == ["first", "second"])
     }
+
+    @Test
+    func `Delivers lines live when used through the Shell protocol`() throws {
+        let sut: any Shell = makeSUT(timeout: nil).sut
+        let recorder = LineRecorder()
+
+        try sut.bash("echo first; sleep 1; echo second") { recorder.record($0) }
+
+        #expect(recorder.lines == ["first", "second"])
+        let firstArrival = try #require(recorder.arrivalDates.first)
+        let lastArrival = try #require(recorder.arrivalDates.last)
+        #expect(lastArrival.timeIntervalSince(firstArrival) > 0.3)
+    }
 }
 
 // MARK: - Terminating Child Processes
