@@ -136,9 +136,11 @@ public extension NnShell {
     /// Lines arrive in output order, one at a time, on a background thread. Commands running in
     /// parallel deliver independently, so a callback they share must be thread-safe. The line ending
     /// (`\n` or `\r\n`) is removed and nothing else is trimmed. Blank lines are kept, and an
-    /// unfinished last line is delivered too.
+    /// unfinished last line is delivered too, including at a timeout.
     ///
-    /// A slow callback also slows reading of the command's output.
+    /// No callback runs after this method returns or throws. To keep that promise, it waits for a
+    /// callback that is still running, even past the timeout. A slow callback also slows reading of
+    /// the command's output.
     ///
     /// - Parameters:
     ///   - program: The absolute path to the program to execute.
@@ -236,6 +238,8 @@ private extension NnShell {
             if result == .timedOut {
                 ProcessSignaller.terminate(targets: [signalTarget], gracePeriod: Self.timeoutGracePeriod)
                 _ = group.wait(timeout: .now() + 1)
+                // An escaped process can keep the pipe open, so the reader may still be running.
+                delivery?.finish()
                 let output = String(decoding: buffer.withLock { $0 }, as: UTF8.self)
                 throw ShellError.failed(program: program, code: 124, output: output)
             }
