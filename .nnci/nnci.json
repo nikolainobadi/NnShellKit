@@ -1,0 +1,15 @@
+{
+  "jobs" : [
+    {
+      "destinations" : [
+        {
+          "arch" : "arm64",
+          "name" : "My Mac",
+          "platform" : "macOS"
+        }
+      ],
+      "name" : "NnShellKit-Package",
+      "scheme" : "NnShellKit-Package"
+    }
+  ]
+}

@@ -27,3 +27,4 @@ otherFiles/
 
 # Step plan handoff
 .agent-steps/
+.nnci/results/
