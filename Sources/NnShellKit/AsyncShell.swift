@@ -43,3 +43,15 @@ public protocol AsyncShell: Sendable {
     @discardableResult
     func run(_ program: String, args: [String]) async throws -> String
 }
+
+public extension AsyncShell {
+    @discardableResult
+    func bash(_ command: String, onLine: @escaping @Sendable (String) -> Void) async throws -> String {
+        throw ShellError.failed(program: "/bin/bash", code: -1, output: "")
+    }
+
+    @discardableResult
+    func run(_ program: String, args: [String], onLine: @escaping @Sendable (String) -> Void) async throws -> String {
+        throw ShellError.failed(program: program, code: -1, output: "")
+    }
+}
